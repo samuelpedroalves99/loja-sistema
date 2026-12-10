@@ -61,8 +61,8 @@ Todas com `id`, `empresa_id`, auditoria.
 - `preco` (produto_id, preco_venda, custo, inicio, fim) — sem preço por SKU; view `preco_vigente` (sem custo)
 - `contador` (numeradores internos por empresa: referência por categoria, EAN) — sem acesso do app
 - FKs compostas `(empresa_id, id)` entre tabelas de negócio: nada aponta para cadastro de outra empresa
-- `movimento_estoque` (sku_id, local_id, tipo, quantidade ±, custo_unit, documento_tipo, documento_id)
-- `entrada`, `balanco`
+- `movimento_estoque` (sku_id, local_id, tipo, quantidade ±, custo_unit, documento_tipo, documento_id, motivo, observacao) — views `saldo_estoque` e `estoque_consulta`
+- `entrada` + `entrada_item`, `balanco` + `balanco_item`, `transferencia` + `transferencia_item`
 - `caixa_sessao`, `caixa_movimento`
 - `venda` (numero por empresa, sessao_id, canal, status, subtotal, desconto, total, cliente), `venda_item`, `venda_pagamento`
 - `autorizacao` (quem pediu, gerente que autorizou, quando, ação, documento, motivo)
@@ -99,6 +99,17 @@ Todas com `id`, `empresa_id`, auditoria.
 - **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente');`. Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
 - A pessoa cria o próprio login antes; o gerente a vincula pelo e-mail (`adicionar_usuario`) informando perfil e limite de desconto. Gerente sempre tem limite 100%.
 - A empresa nunca fica sem gerente ativo (`alterar_usuario` bloqueia).
+
+### Estoque
+- Entrada: rascunho → finalizada (gera movimentos) ou cancelada. Cancelar finalizada = **estorno**; recusado se a mercadoria já saiu do local. Custo médio não é recalculado no cancelamento.
+- **Custo médio ponderado** por produto (todos os SKUs e locais) a cada entrada finalizada: `(saldo × custo atual + valor entrada) / (saldo + qtd)`; saldo ≤ 0 → custo da entrada. Abre preço novo com o mesmo preço de venda. Produto sem preço: custo não é gravado (a função devolve a lista para a tela avisar).
+- Balanço: **parcial ou total, escolhido ao abrir**. Total zera o que não foi contado. Diferença contra o saldo **na hora de finalizar**. Um balanço aberto por local. Cada bipe soma 1 na contagem.
+- Transferência entre locais: imediata; nunca deixa a origem negativa. Desfazer = transferir de volta.
+- Ajuste avulso: motivo obrigatório (perda, avaria, furto, brinde, uso_interno, outro; "outro" exige observação). Nunca deixa saldo negativo.
+- Saldo negativo só pela venda sem saldo autorizada com PIN.
+- Tudo é do gerente; vendedor só consulta saldo. Vendedor não vê entradas nem `custo_unit`. **O app não lê `movimento_estoque.custo_unit` (nem o gerente)**: valorização de estoque/perdas virá por função/view de relatório só para gerente.
+- Exceção ao "nada se apaga": linha de entrada em rascunho e de balanço aberto pode ser removida (ainda não gerou movimento).
+- `travar_estoque(sku, local)`: trava por SKU+local; toda função que tira estoque (inclusive venda) deve usá-la.
 
 ### Códigos da empresa e grades
 - Cada empresa recebe um **código sequencial de 3 dígitos** (001, 002…) na criação, usado no EAN interno.
@@ -151,7 +162,8 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - [x] Etapa 0 — repositório, CLAUDE.md, `supabase init`.
 - [x] Etapa 2a — empresa, local, usuários, PIN, autorizações, RLS. Migration `20261210190151_empresa_usuarios_autorizacao.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2a_empresa_usuarios.sql`: 32/32 ok.
 - [x] Etapa 2b — catálogo. Migration `20261210194835_catalogo.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2b_catalogo.sql`: 36/36 ok (2a segue 32/32).
-- [ ] Próxima: Etapa 2c — estoque (`movimento_estoque` por local, view de saldo, `entrada`, `balanco`).
+- [x] Etapa 2c — estoque. Migration `20261210195849_estoque.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2c_estoque.sql`: 31/31 ok (2a 32/32, 2b 36/36).
+- [ ] Próxima: Etapa 2d — caixa (`caixa_sessao`, `caixa_movimento`: abrir, sangria com PIN, fechamento às cegas, reabertura com PIN).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
