@@ -53,7 +53,7 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 Todas com `id`, `empresa_id`, auditoria.
 
-- `empresa` (codigo 001–999, prazo_troca_dias, validade_vale_troca_dias, parcelas_max), `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
+- `empresa` (codigo 001–999 + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
 - `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
 - `tamanho` (nome, ordem), `categoria` (nome, sigla), `categoria_tamanho` (grade), `cor` (nome, sigla), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
 - `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao_id, ativo)
@@ -65,7 +65,8 @@ Todas com `id`, `empresa_id`, auditoria.
 - `entrada` + `entrada_item`, `balanco` + `balanco_item`, `transferencia` + `transferencia_item`
 - `caixa` (terminal, local_id), `caixa_sessao`, `caixa_movimento` (abertura/suprimento/sangria), `caixa_fechamento` (contado, esperado, diferença — só gerente)
 - `cliente` (nome, telefone, cpf — opcional na venda)
-- `venda` (numero por empresa, sessao_id, local_id, canal, status aberta/finalizada/cancelada, vendedor_id, cliente_id, valor_bruto, desconto_itens, desconto_venda, total, troco, desconto_autorizado_pct), `venda_item` (preço e custo da inclusão, desconto, status ativo/cancelado), `venda_pagamento` (forma, valor, parcelas, status)
+- `venda` (numero por empresa, sessao_id, local_id, canal, status aberta/finalizada/cancelada, vendedor_id, cliente_id, valor_bruto, desconto_itens, desconto_venda, total, troco, desconto_autorizado_pct), `venda_item` (preço e custo da inclusão, desconto, status ativo/cancelado), `venda_pagamento` (forma, valor, parcelas, status, vale_id)
+- `devolucao` + `devolucao_item` (troca pelo número da venda; destino estoque/avaria), `vale_troca` (código, cliente, validade) + `vale_movimento` (emissão/uso/estorno_uso); view `vale_saldo`
 - `autorizacao` (quem pediu, gerente que autorizou, quando, ação, documento, motivo)
 
 ## Regras de negócio
@@ -91,11 +92,11 @@ Todas com `id`, `empresa_id`, auditoria.
 - Exigem PIN de gerente na hora, mesmo com vendedor logado: **sangria, suprimento, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
-- **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos**.
+- **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos** (parâmetros da empresa: 3–10 erros, 5–120 min).
 - PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin`).
 - O gerente **pode autorizar a própria ação** (solicitante = gerente), sempre com PIN e motivo.
 - PIN errado não dá erro (raise) na função: devolve `ok=false`, senão o rollback apagaria a contagem de erros.
-- Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (escolha técnica, aceita pelo Samuel). Depois de consumida não serve de novo.
+- Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (parâmetro da empresa, 1–30 min). Depois de consumida não serve de novo.
 
 ### Empresas e usuários
 - **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente');`. Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
@@ -118,9 +119,16 @@ Todas com `id`, `empresa_id`, auditoria.
 - **Grade de tamanhos por categoria**, configurável (tabela). Padrão inicial: PP, P, M, G, GG, U (único). Numeração (34, 36…) pode vir depois.
 
 ### Troca e vale-troca
-- Devolução/troca gera **vale-troca** com saldo e validade; o cliente usa na hora ou depois, em uma ou mais compras (forma de pagamento `credito_loja`).
-- **Prazo de troca** configurável por empresa, padrão **30 dias**, impresso no cupom.
-- **Validade do vale-troca** configurável por empresa, padrão **90 dias** a partir da emissão.
+- Troca por `registrar_devolucao`: operadora informa o **número da venda** e as peças; cada peça **volta ao estoque** ou é **avaria** (entra e sai como ajuste `avaria`). Sempre com PIN (`troca`; `devolucao` se for em dinheiro) + motivo.
+- A cliente recebe **crédito de troca** (vale) = o que **efetivamente pagou** pela peça (preço − desconto do item − rateio do desconto do cupom). Usado como **forma de pagamento `credito_loja`**, em uma ou mais compras, completando com outra forma se faltar.
+- Crédito **ligado à cliente** (nome + telefone obrigatórios; cria cadastro se a venda não tinha). Achado pelo **código de 8 caracteres** impresso (sem I, L, O, 0, 1) ou pelo **telefone**. Saldo = soma dos movimentos; reserva o que já está em vendas abertas.
+- **Devolução em dinheiro: desligada por padrão** (parâmetro `devolucao_em_dinheiro`); se ligada, sai da gaveta de um caixa aberto (`caixa_movimento` tipo `devolucao_dinheiro`).
+- **Prazo de troca** padrão **30 dias**; fora do prazo só com liberação do gerente (`p_liberar_fora_prazo`, fica marcado). Hint `fora_do_prazo`; sem cliente, hint `cliente_obrigatorio`.
+- **Validade do vale** padrão **90 dias** a partir da emissão; vencido não é aceito.
+- Não troca mais peças do que restam na linha. Venda cancelada devolve o crédito usado (`estorno_uso`). Venda que já teve troca não pode ser cancelada.
+
+### Parâmetros da empresa (tela do gerente)
+- Só gerente altera (RLS). Prazo de troca, validade do vale, parcelas máx., devolução em dinheiro, quantidade que pede confirmação (2–100), erros de PIN (3–10), bloqueio do PIN (5–120 min), validade da autorização (1–30 min). Limites de segurança validados no banco.
 
 ### Caixa e canais
 - **Toda venda exige caixa aberto**, qualquer canal (loja, Instagram, WhatsApp). O canal só diferencia nos relatórios.
@@ -134,13 +142,13 @@ Todas com `id`, `empresa_id`, auditoria.
 - Cupom montado por RPC: `abrir_venda`, `alterar_venda` (canal/cliente), `incluir_item`, `cancelar_item`, `aplicar_desconto_item`, `aplicar_desconto_venda`, `registrar_pagamento`, `cancelar_pagamento`, `finalizar_venda`, `cancelar_venda`.
 - **Vendedor da venda = quem a abriu (logado).** Várias vendas abertas por caixa ao mesmo tempo.
 - Cliente: **cadastro opcional** (nome, telefone, CPF opcional); qualquer membro cadastra.
-- Pagamentos: **dinheiro, débito, crédito, Pix, link de pagamento**. Parcelas só em crédito e link (até `parcelas_max`).
+- Pagamentos: **dinheiro, débito, crédito, Pix, link de pagamento** e **crédito de troca** (`credito_loja`). Parcelas só em crédito e link (até `parcelas_max`).
 - Item: código pode ser EAN, código SKU ou código de fábrica. Cada inclusão = nova linha. Preço e custo gravados na inclusão.
 - Estoque baixa **só ao finalizar**, do local do caixa, com `travar_estoque`. Sem saldo: PIN por linha (na inclusão) — se o saldo acabar enquanto a venda está aberta, a finalização para com hint `sem_saldo`.
 - Desconto: o maior % já aprovado na venda (limite de quem aplicou ou PIN) fica em `desconto_autorizado_pct`; só pede PIN de novo se o % subir.
 - Cancelar cupom aberto: sem itens ativos → sem PIN; com itens → PIN.
 - **Cancelar venda finalizada: a qualquer tempo, pelo número, com PIN + motivo + um caixa aberto que devolve.** Estoque volta (estorno); dinheiro líquido (dinheiro − troco) sai da gaveta do caixa que devolve (`caixa_movimento` tipo `estorno_venda`). Cartão/Pix/link: devolução fora do sistema, só registro.
-- Hints de erro para a tela: `confirmar_quantidade`, `sem_saldo`, `desconto_acima_limite`, `pin_obrigatorio`, `venda_em_andamento`.
+- Hints de erro para a tela: `confirmar_quantidade`, `sem_saldo`, `desconto_acima_limite`, `pin_obrigatorio`, `venda_em_andamento`, `fora_do_prazo`, `cliente_obrigatorio`.
 
 ### Desconto
 - No item ou no total do cupom, em R$ ou em %.
@@ -151,7 +159,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - Desconto nunca deixa item ou total negativo e nunca passa de 100%.
 - Pagamentos fecham **exatamente** o total; troco só em dinheiro.
 - Parcelas só no crédito, com limite configurável por empresa (padrão 12x).
-- Quantidade acima de 10 no mesmo item pede confirmação.
+- Quantidade acima de 10 (parâmetro `qtd_confirmacao`) no mesmo item pede confirmação.
 - Fechamento de caixa às cegas: o vendedor não vê o esperado antes de informar o contado.
 - Caixa não fecha com venda em andamento.
 - Nada se apaga: cancelamento vira estorno com rastro.
@@ -184,7 +192,8 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - [x] Etapa 2c — estoque. Migration `20261210195849_estoque.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2c_estoque.sql`: 31/31 ok (2a 32/32, 2b 36/36).
 - [x] Etapa 2d — caixa. Migration `20261210200932_caixa.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2d_caixa.sql`: 27/27 ok (2a 32, 2b 36, 2c 31 — todos ok).
 - [x] Etapa 2e — venda. Migration `20261210202740_venda.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2e_venda.sql`: 35/35 ok (2a 32, 2b 36, 2c 31, 2d 27 — todos ok).
-- [ ] Próxima: Etapa 2f — devolução, troca e vale-troca (forma de pagamento `credito_loja`; prazo de troca e validade do vale por empresa).
+- [x] Etapa 2f — troca, crédito de troca e parâmetros. Migration `20261210204845_troca_vale_parametros.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2f_troca_vale.sql`: 24/24 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35 — todos ok).
+- [ ] Próxima: Etapa 3 — app React + Vite (login, escolha de empresa, PDV).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
