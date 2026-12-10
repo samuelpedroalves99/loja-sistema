@@ -53,7 +53,8 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 Todas com `id`, `empresa_id`, auditoria.
 
-- `empresa`, `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, perfil gerente/vendedor, desconto_max_pct, pin_hash, ativo)
+- `empresa` (codigo 001–999, prazo_troca_dias, validade_vale_troca_dias, parcelas_max), `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
+- `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
 - `categoria` (nome, sigla), `cor` (nome, sigla), `fornecedor`
 - `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao, ativo)
 - `sku` (produto_id, cor_id, tamanho, codigo_sku, ean, ativo), `sku_codigo_barras`
@@ -80,6 +81,14 @@ Todas com `id`, `empresa_id`, auditoria.
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos**.
+- PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin`).
+- O gerente **pode autorizar a própria ação** (solicitante = gerente), sempre com PIN e motivo.
+- PIN errado não dá erro (raise) na função: devolve `ok=false`, senão o rollback apagaria a contagem de erros.
+
+### Empresas e usuários
+- **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente');`. Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
+- A pessoa cria o próprio login antes; o gerente a vincula pelo e-mail (`adicionar_usuario`) informando perfil e limite de desconto. Gerente sempre tem limite 100%.
+- A empresa nunca fica sem gerente ativo (`alterar_usuario` bloqueia).
 
 ### Códigos da empresa e grades
 - Cada empresa recebe um **código sequencial de 3 dígitos** (001, 002…) na criação, usado no EAN interno.
@@ -88,6 +97,7 @@ Todas com `id`, `empresa_id`, auditoria.
 ### Troca e vale-troca
 - Devolução/troca gera **vale-troca** com saldo e validade; o cliente usa na hora ou depois, em uma ou mais compras (forma de pagamento `credito_loja`).
 - **Prazo de troca** configurável por empresa, padrão **30 dias**, impresso no cupom.
+- **Validade do vale-troca** configurável por empresa, padrão **90 dias** a partir da emissão.
 
 ### Caixa e canais
 - **Toda venda exige caixa aberto**, qualquer canal (loja, Instagram, WhatsApp). O canal só diferencia nos relatórios.
@@ -114,13 +124,33 @@ Todas com `id`, `empresa_id`, auditoria.
 npx supabase login                         # abre o navegador para autenticar
 npx supabase link --project-ref <ref>      # liga a pasta ao projeto remoto
 npx supabase migration new <descricao>     # cria arquivo de migration vazio
-npx supabase db push --dry-run             # mostra o que seria aplicado (não altera nada)
-npx supabase db push                       # APLICA no remoto — pedir confirmação antes
+# ATENÇÃO: sem --remote o CLI tenta um banco local (Docker), que não usamos.
+npx supabase db push --remote --dry-run    # mostra o que seria aplicado (não altera nada)
+npx supabase db push --remote              # APLICA no remoto — pedir confirmação antes
+npx supabase db query --remote --read-only "select ..."   # consulta só leitura
+npx supabase db query --remote --yes -f supabase/testes/<arquivo>.sql   # roda teste (os testes se desfazem sozinhos)
+npx supabase db advisors --remote          # verificador de segurança/desempenho do Supabase
 npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 
 # App (preencher quando o app existir)
 # npm install / npm run dev / npm run build
 ```
+
+## Status
+
+- [x] Etapa 0 — repositório, CLAUDE.md, `supabase init`.
+- [x] Etapa 2a — empresa, local, usuários, PIN, autorizações, RLS. Migration `20261210190151_empresa_usuarios_autorizacao.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2a_empresa_usuarios.sql`: 32/32 ok.
+- [ ] Próxima: Etapa 2b — catálogo (categoria + grade de tamanhos, cor, fornecedor, produto, SKU, preço com vigência, geração de referência/SKU/EAN).
+
+### Ambiente
+- Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
+
+### Pendências técnicas (entram na próxima migration)
+- Política `autorizacao_select`: trocar `auth.uid()` por `(select auth.uid())` (aviso de desempenho do advisor).
+- Avisos de segurança "SECURITY DEFINER executável por authenticated" são **esperados**: são as RPCs do app e validam empresa/perfil por dentro.
+
+### Testes
+- Ficam em `supabase/testes/`, um por etapa. Rodam no remoto dentro de um bloco que termina com erro proposital (rollback) e só mostram o resumo + falhas. Sequences não voltam com rollback: o teste as recoloca no valor inicial.
 
 ## Fora do MVP
 
