@@ -55,10 +55,12 @@ Todas com `id`, `empresa_id`, auditoria.
 
 - `empresa` (codigo 001–999, prazo_troca_dias, validade_vale_troca_dias, parcelas_max), `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
 - `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
-- `categoria` (nome, sigla), `cor` (nome, sigla), `fornecedor`
-- `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao, ativo)
-- `sku` (produto_id, cor_id, tamanho, codigo_sku, ean, ativo), `sku_codigo_barras`
-- `preco` (produto_id, preco_venda, custo, inicio, fim) — sem preço por SKU
+- `tamanho` (nome, ordem), `categoria` (nome, sigla), `categoria_tamanho` (grade), `cor` (nome, sigla), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
+- `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao_id, ativo)
+- `sku` (produto_id, cor_id, tamanho_id, codigo_sku, ean, ativo), `sku_codigo_barras`
+- `preco` (produto_id, preco_venda, custo, inicio, fim) — sem preço por SKU; view `preco_vigente` (sem custo)
+- `contador` (numeradores internos por empresa: referência por categoria, EAN) — sem acesso do app
+- FKs compostas `(empresa_id, id)` entre tabelas de negócio: nada aponta para cadastro de outra empresa
 - `movimento_estoque` (sku_id, local_id, tipo, quantidade ±, custo_unit, documento_tipo, documento_id)
 - `entrada`, `balanco`
 - `caixa_sessao`, `caixa_movimento`
@@ -70,6 +72,14 @@ Todas com `id`, `empresa_id`, auditoria.
 ### Preço
 - O preço é do **produto** e vale para todas as cores e tamanhos. Não existe preço por SKU.
 - Produto pode ser cadastrado sem preço, mas **não pode ser vendido sem preço** (o PDV e o banco bloqueiam).
+- Preço novo vale **sempre a partir de agora** (sem agendamento): `definir_preco` encerra o atual e abre o novo. Promoção = trocar o preço e depois trocar de volta.
+- **Custo obrigatório** junto com o preço. **Só gerente vê custo**: o app não tem permissão na coluna `preco.custo`; gerente lê por `precos_com_custo()`.
+
+### Catálogo
+- Coleção é **lista cadastrada** (tabela `colecao`), não texto livre.
+- Fornecedor: nome (obrigatório) + CPF/CNPJ (opcional, guardado só com números).
+- Siglas de categoria/cor (3 letras) e nome de tamanho só mudam enquanto nenhum produto/SKU os usa.
+- Produto nasce por `criar_produto` (gera referência); SKUs por `gerar_skus` (todas as combinações cor × tamanho da grade; pula as existentes). A categoria do produto não muda.
 
 ### Perfis (só dois; não existe "dono")
 - **Vendedor:** abre caixa, vende, aplica desconto até o próprio limite, consulta estoque.
@@ -140,13 +150,13 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 
 - [x] Etapa 0 — repositório, CLAUDE.md, `supabase init`.
 - [x] Etapa 2a — empresa, local, usuários, PIN, autorizações, RLS. Migration `20261210190151_empresa_usuarios_autorizacao.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2a_empresa_usuarios.sql`: 32/32 ok.
-- [ ] Próxima: Etapa 2b — catálogo (categoria + grade de tamanhos, cor, fornecedor, produto, SKU, preço com vigência, geração de referência/SKU/EAN).
+- [x] Etapa 2b — catálogo. Migration `20261210194835_catalogo.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2b_catalogo.sql`: 36/36 ok (2a segue 32/32).
+- [ ] Próxima: Etapa 2c — estoque (`movimento_estoque` por local, view de saldo, `entrada`, `balanco`).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
 
-### Pendências técnicas (entram na próxima migration)
-- Política `autorizacao_select`: trocar `auth.uid()` por `(select auth.uid())` (aviso de desempenho do advisor).
+### Advisor do Supabase
 - Avisos de segurança "SECURITY DEFINER executável por authenticated" são **esperados**: são as RPCs do app e validam empresa/perfil por dentro.
 
 ### Testes
