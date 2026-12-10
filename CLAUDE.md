@@ -78,6 +78,19 @@ Todas com `id`, `empresa_id`, auditoria.
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
 - Exigem PIN de gerente na hora, mesmo com vendedor logado: **sangria, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
+- Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
+- **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos**.
+
+### Códigos da empresa e grades
+- Cada empresa recebe um **código sequencial de 3 dígitos** (001, 002…) na criação, usado no EAN interno.
+- **Grade de tamanhos por categoria**, configurável (tabela). Padrão inicial: PP, P, M, G, GG, U (único). Numeração (34, 36…) pode vir depois.
+
+### Troca e vale-troca
+- Devolução/troca gera **vale-troca** com saldo e validade; o cliente usa na hora ou depois, em uma ou mais compras (forma de pagamento `credito_loja`).
+- **Prazo de troca** configurável por empresa, padrão **30 dias**, impresso no cupom.
+
+### Caixa e canais
+- **Toda venda exige caixa aberto**, qualquer canal (loja, Instagram, WhatsApp). O canal só diferencia nos relatórios.
 
 ### Desconto
 - No item ou no total do cupom, em R$ ou em %.
