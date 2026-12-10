@@ -5,15 +5,17 @@
 --
 -- NÃO deixa rastro: tudo roda num bloco que termina com um erro proposital
 -- ("RESULTADO ...") e o Postgres desfaz todas as gravações.
--- Exceção: sequences não voltam com rollback, então o script recoloca
--- empresa_codigo_seq em 1 antes de sair. Só rode com a tabela empresa VAZIA
--- (o script verifica e para se não estiver).
+-- Exceção: sequences não voltam com rollback, então o script guarda
+-- empresa_codigo_seq no início e devolve o mesmo valor antes de sair.
+-- Pode rodar com dados reais no banco: só enxerga e altera o que ele mesmo cria.
 --
 -- Como "logar" como alguém no SQL: set local role authenticated +
 -- request.jwt.claims com o id do usuário — é o que o Supabase faz por baixo.
 -- =============================================================================
 do $teste$
 declare
+    seq_val     bigint;
+    seq_called  boolean;
     r        text := '';
     u_g1     uuid := gen_random_uuid();   -- gerente da empresa A
     u_v1     uuid := gen_random_uuid();   -- vendedor da empresa A
@@ -27,9 +29,8 @@ declare
     n        bigint;
     i        int;
 begin
-    if exists (select 1 from public.empresa) then
-        raise exception 'ABORTADO: a tabela empresa já tem dados; este teste só roda em banco vazio.';
-    end if;
+    -- Guarda o contador de código de empresa para devolver no fim (sequence não volta com rollback).
+    select last_value, is_called into seq_val, seq_called from public.empresa_codigo_seq;
 
     begin
         -- ---------------------------------------------------------------------
@@ -46,9 +47,12 @@ begin
 
         select id into ue_g1 from public.usuario_empresa where user_id = u_g1;
 
-        r := r || case when (select codigo from public.empresa where id = emp_a) = 1
-                         and (select codigo from public.empresa where id = emp_b) = 2
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T01 criar_empresa gera códigos 001 e 002';
+        -- Banco vazio: 001 e 002. Com lojas reais: os próximos códigos livres, em sequência.
+        r := r || case when (select codigo from public.empresa where id = emp_b)
+                          = (select codigo from public.empresa where id = emp_a) + 1
+                         and (select codigo from public.empresa where id = emp_a) > coalesce(
+                             (select max(codigo) from public.empresa where id not in (emp_a, emp_b)), 0)
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T01 criar_empresa gera códigos em sequência (001, 002…)';
         r := r || case when (select count(*) from public.local where empresa_id = emp_a and tipo = 'loja') = 1
                        then E'\nok     ' else E'\nFALHOU ' end || 'T02 criar_empresa cria o local "Loja"';
         r := r || case when (select desconto_max_pct from public.usuario_empresa where id = ue_g1) = 100
@@ -239,12 +243,12 @@ begin
 
     exception when others then
         execute 'reset role';
-        perform setval('public.empresa_codigo_seq', 1, false);
+        perform setval('public.empresa_codigo_seq', seq_val, seq_called);
         raise exception E'ERRO INESPERADO: %\nResultados até aqui:%', sqlerrm, r;
     end;
 
     -- Devolve o contador de código da empresa ao início (sequence não sofre rollback).
-    perform setval('public.empresa_codigo_seq', 1, false);
+    perform setval('public.empresa_codigo_seq', seq_val, seq_called);
 
     -- Erro proposital: desfaz tudo e mostra o resultado.
     -- (Resumo curto: a API do Supabase corta mensagens longas. Só lista falhas.)

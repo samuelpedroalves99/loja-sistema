@@ -1,0 +1,63 @@
+/* Visual simples: letras grandes, botões grandes, uma ação por tela. */
+:root {
+  --fundo: #f6f4f1;
+  --cartao: #ffffff;
+  --texto: #1f1d1a;
+  --suave: #6b665f;
+  --borda: #ddd7cf;
+  --primaria: #0f6e6a;
+  --primaria-texto: #ffffff;
+  --erro: #b3261e;
+  --aviso: #0f6e6a;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 18px;
+  color: var(--texto);
+  background: var(--fundo);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+p { line-height: 1.45; margin: 0; }
+
+.centro { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.cartao {
+  width: 100%; max-width: 420px; background: var(--cartao); border: 1px solid var(--borda);
+  border-radius: 16px; padding: 1.75rem; display: flex; flex-direction: column; gap: 1rem;
+}
+
+label { display: flex; flex-direction: column; gap: 0.35rem; font-weight: 600; }
+input {
+  font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); border-radius: 10px;
+}
+input:focus { outline: 3px solid color-mix(in srgb, var(--primaria) 35%, transparent); border-color: var(--primaria); }
+
+button { font: inherit; cursor: pointer; border-radius: 12px; }
+button:disabled { cursor: not-allowed; opacity: 0.6; }
+.primario {
+  background: var(--primaria); color: var(--primaria-texto); border: 0; padding: 1rem; font-weight: 700;
+}
+.link { background: none; border: 0; color: var(--primaria); padding: 0.5rem; text-decoration: underline; }
+.opcao {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.1rem;
+  background: var(--cartao); border: 1px solid var(--borda); text-align: left;
+}
+.opcao span { color: var(--suave); }
+
+.erro { color: var(--erro); font-weight: 600; }
+.aviso { color: var(--aviso); font-weight: 600; }
+
+.pagina { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.topo {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0 1.25rem;
+}
+.topo > div:first-child { display: flex; flex-direction: column; }
+.topo span { color: var(--suave); font-size: 0.9rem; }
+.acoes-topo { display: flex; gap: 0.5rem; }
+
+.menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
+.bloco {
+  min-height: 120px; background: var(--cartao); border: 1px solid var(--borda); font-size: 1.15rem;
+  font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
+}
+.bloco small { font-weight: 400; color: var(--suave); font-size: 0.85rem; }

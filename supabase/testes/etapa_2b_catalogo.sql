@@ -4,11 +4,14 @@
 -- Como rodar:  npx supabase db query --remote --yes -f supabase/testes/etapa_2b_catalogo.sql
 --
 -- NÃO deixa rastro: termina com erro proposital ("RESULTADO ...") e o
--- Postgres desfaz tudo. A sequence do código da empresa é recolocada em 1.
--- Só roda com a tabela empresa VAZIA.
+-- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
+-- Pode rodar com dados reais no banco.
 -- =============================================================================
 do $teste$
 declare
+    seq_val     bigint;
+    ean1        text;   -- 1º EAN esperado da empresa A
+    seq_called  boolean;
     r        text := '';
     u_g1     uuid := gen_random_uuid();   -- gerente A
     u_v1     uuid := gen_random_uuid();   -- vendedor A
@@ -28,9 +31,8 @@ declare
     n        bigint;
     v_num    numeric;
 begin
-    if exists (select 1 from public.empresa) then
-        raise exception 'ABORTADO: a tabela empresa já tem dados; este teste só roda em banco vazio.';
-    end if;
+    -- Guarda o contador de código de empresa para devolver no fim (sequence não volta com rollback).
+    select last_value, is_called into seq_val, seq_called from public.empresa_codigo_seq;
 
     begin
         -- ---------------------------------------------------------------------
@@ -114,9 +116,12 @@ begin
         r := r || case when sku_a is not null
                        then E'\nok     ' else E'\nFALHOU ' end || 'T11 código SKU no formato BIQ0001-PRE-M';
 
-        -- 1º EAN da empresa 001: base 200100000001 → dígito 2 (conta feita à mão)
-        r := r || case when exists (select 1 from public.sku where ean = '2001000000012')
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T12 primeiro EAN = 2001000000012 (dígito GS1 conferido à mão)';
+        -- 1º EAN da empresa A: 2 + código da empresa (3) + 00000001 + dígito GS1.
+        -- Com a empresa 001 dá 2001000000012 (dígito 2 conferido à mão).
+        select '2' || lpad(codigo::text, 3, '0') || '00000001' into ean1 from public.empresa where id = emp_a;
+        ean1 := ean1 || public.ean13_digito(ean1)::text;
+        r := r || case when exists (select 1 from public.sku where ean = ean1)
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T12 primeiro EAN = ' || ean1 || ' (empresa 001 → 2001000000012)';
 
         select count(*) into n from public.sku
          where right(ean, 1)::int <> public.ean13_digito(left(ean, 12));
@@ -189,7 +194,7 @@ begin
 
         begin
             insert into public.sku_codigo_barras (empresa_id, sku_id, codigo)
-            select emp_a, id, '2001000000012' from public.sku where codigo_sku = 'BIQ0001-BRA-P';
+            select emp_a, id, ean1 from public.sku where codigo_sku = 'BIQ0001-BRA-P';
             r := r || E'\nFALHOU T25 código igual a EAN interno deveria ser recusado';
         exception when others then
             r := r || E'\nok     T25 código de fábrica não repete EAN interno';
@@ -274,11 +279,11 @@ begin
 
     exception when others then
         execute 'reset role';
-        perform setval('public.empresa_codigo_seq', 1, false);
+        perform setval('public.empresa_codigo_seq', seq_val, seq_called);
         raise exception E'ERRO INESPERADO: %\nResultados até aqui:%', sqlerrm, r;
     end;
 
-    perform setval('public.empresa_codigo_seq', 1, false);
+    perform setval('public.empresa_codigo_seq', seq_val, seq_called);
 
     raise exception E'RESULTADO (rollback proposital, nada foi gravado): % ok, % falha(s)%',
         (length(r) - length(replace(r, E'\nok ', ''))) / 4,

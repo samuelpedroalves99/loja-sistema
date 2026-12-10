@@ -4,8 +4,8 @@
 -- Como rodar:  npx supabase db query --remote --yes -f supabase/testes/etapa_2c_estoque.sql
 --
 -- NÃO deixa rastro: termina com erro proposital ("RESULTADO ...") e o
--- Postgres desfaz tudo. A sequence do código da empresa é recolocada em 1.
--- Só roda com a tabela empresa VAZIA.
+-- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
+-- Pode rodar com dados reais no banco.
 --
 -- Roteiro de saldo do SKU BIQ0001-PRE-M na Loja (conferido à mão):
 --   entrada 1: +10 → 10 | entrada 2: +15 → 25 | transferência p/ depósito: −5 → 20
@@ -16,6 +16,8 @@
 -- =============================================================================
 do $teste$
 declare
+    seq_val     bigint;
+    seq_called  boolean;
     r        text := '';
     u_g1     uuid := gen_random_uuid();
     u_v1     uuid := gen_random_uuid();
@@ -32,9 +34,8 @@ declare
     n        bigint;
     v_num    numeric;
 begin
-    if exists (select 1 from public.empresa) then
-        raise exception 'ABORTADO: a tabela empresa já tem dados; este teste só roda em banco vazio.';
-    end if;
+    -- Guarda o contador de código de empresa para devolver no fim (sequence não volta com rollback).
+    select last_value, is_called into seq_val, seq_called from public.empresa_codigo_seq;
 
     begin
         -- ---------------------------------------------------------------------
@@ -264,11 +265,11 @@ begin
 
     exception when others then
         execute 'reset role';
-        perform setval('public.empresa_codigo_seq', 1, false);
+        perform setval('public.empresa_codigo_seq', seq_val, seq_called);
         raise exception E'ERRO INESPERADO: %\nResultados até aqui:%', sqlerrm, r;
     end;
 
-    perform setval('public.empresa_codigo_seq', 1, false);
+    perform setval('public.empresa_codigo_seq', seq_val, seq_called);
 
     raise exception E'RESULTADO (rollback proposital, nada foi gravado): % ok, % falha(s)%',
         (length(r) - length(replace(r, E'\nok ', ''))) / 4,

@@ -19,7 +19,7 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 - **Banco:** Postgres no Supabase (projeto na nuvem, região São Paulo). Sem Docker: Supabase CLI via `npx supabase`, ligado ao projeto remoto de desenvolvimento.
 - **Migrations:** `supabase/migrations/`, versionadas no Git. Toda mudança de banco é migration — nunca alterar pelo painel.
-- **App:** React + Vite + TypeScript (um app só para PDV e retaguarda; PWA depois).
+- **App:** React + Vite + TypeScript na pasta `app/` (um app só para PDV e retaguarda; PWA depois). Configuração em `app/.env.local` (URL + chave **publishable**; nunca a secret/service_role). Tipos do banco em `app/src/lib/database.types.ts` — regerar a cada migration.
 - **Auth:** Supabase Auth (e-mail/senha).
 - **Hospedagem (pós-MVP):** Cloudflare Pages ligado ao GitHub, prévia a cada push.
 - **Repositório:** GitHub `samuelpedroalves99/loja-sistema`.
@@ -178,10 +178,13 @@ npx supabase db push --remote              # APLICA no remoto — pedir confirma
 npx supabase db query --remote --read-only "select ..."   # consulta só leitura
 npx supabase db query --remote --yes -f supabase/testes/<arquivo>.sql   # roda teste (os testes se desfazem sozinhos)
 npx supabase db advisors --remote          # verificador de segurança/desempenho do Supabase
-npx supabase gen types typescript --linked > app/src/lib/database.types.ts
+npx supabase gen types typescript --remote > app/src/lib/database.types.ts   # depois de cada migration
 
-# App (preencher quando o app existir)
-# npm install / npm run dev / npm run build
+# App (rodar dentro da pasta app/)
+npm install          # instala as dependências (1ª vez ou quando mudar o package.json)
+npm run dev          # abre o app em http://localhost:5173 (para com Ctrl+C)
+npm run build        # confere os tipos e gera a versão final em app/dist
+npm run lint         # verificador de código
 ```
 
 ## Status
@@ -193,7 +196,8 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - [x] Etapa 2d — caixa. Migration `20261210200932_caixa.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2d_caixa.sql`: 27/27 ok (2a 32, 2b 36, 2c 31 — todos ok).
 - [x] Etapa 2e — venda. Migration `20261210202740_venda.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2e_venda.sql`: 35/35 ok (2a 32, 2b 36, 2c 31, 2d 27 — todos ok).
 - [x] Etapa 2f — troca, crédito de troca e parâmetros. Migration `20261210204845_troca_vale_parametros.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2f_troca_vale.sql`: 24/24 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35 — todos ok).
-- [ ] Próxima: Etapa 3 — app React + Vite (login, escolha de empresa, PDV).
+- [x] Etapa 3a — app: login, criar login, escolha de loja, menu inicial por perfil. Testado: login errado mostra mensagem em português (ligação com o Supabase ok). Testes do banco agora rodam **com dados reais** no banco (conferido simulando uma loja real: 185/185).
+- [ ] Próxima: Etapa 3b — PDV (abrir caixa, bipar, desconto, pagamento, finalizar).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
@@ -202,7 +206,7 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - Avisos de segurança "SECURITY DEFINER executável por authenticated" são **esperados**: são as RPCs do app e validam empresa/perfil por dentro.
 
 ### Testes
-- Ficam em `supabase/testes/`, um por etapa. Rodam no remoto dentro de um bloco que termina com erro proposital (rollback) e só mostram o resumo + falhas. Sequences não voltam com rollback: o teste as recoloca no valor inicial.
+- Ficam em `supabase/testes/`, um por etapa. Rodam no remoto dentro de um bloco que termina com erro proposital (rollback) e só mostram o resumo + falhas. Sequences não voltam com rollback: o teste guarda `empresa_codigo_seq` no início e devolve o mesmo valor no fim. Podem rodar com lojas reais no banco (só enxergam o que criam).
 
 ## Fora do MVP
 
