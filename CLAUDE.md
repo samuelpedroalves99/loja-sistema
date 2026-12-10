@@ -63,7 +63,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - FKs compostas `(empresa_id, id)` entre tabelas de negócio: nada aponta para cadastro de outra empresa
 - `movimento_estoque` (sku_id, local_id, tipo, quantidade ±, custo_unit, documento_tipo, documento_id, motivo, observacao) — views `saldo_estoque` e `estoque_consulta`
 - `entrada` + `entrada_item`, `balanco` + `balanco_item`, `transferencia` + `transferencia_item`
-- `caixa_sessao`, `caixa_movimento`
+- `caixa` (terminal, local_id), `caixa_sessao`, `caixa_movimento` (abertura/suprimento/sangria), `caixa_fechamento` (contado, esperado, diferença — só gerente)
 - `venda` (numero por empresa, sessao_id, canal, status, subtotal, desconto, total, cliente), `venda_item`, `venda_pagamento`
 - `autorizacao` (quem pediu, gerente que autorizou, quando, ação, documento, motivo)
 
@@ -87,13 +87,14 @@ Todas com `id`, `empresa_id`, auditoria.
 
 ### Autorização do gerente (PIN)
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
-- Exigem PIN de gerente na hora, mesmo com vendedor logado: **sangria, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
+- Exigem PIN de gerente na hora, mesmo com vendedor logado: **sangria, suprimento, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos**.
 - PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin`).
 - O gerente **pode autorizar a própria ação** (solicitante = gerente), sempre com PIN e motivo.
 - PIN errado não dá erro (raise) na função: devolve `ok=false`, senão o rollback apagaria a contagem de erros.
+- Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (escolha técnica, aceita pelo Samuel). Depois de consumida não serve de novo.
 
 ### Empresas e usuários
 - **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente');`. Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
@@ -122,6 +123,11 @@ Todas com `id`, `empresa_id`, auditoria.
 
 ### Caixa e canais
 - **Toda venda exige caixa aberto**, qualquer canal (loja, Instagram, WhatsApp). O canal só diferencia nos relatórios.
+- Caixa **por terminal** (cadastrado pelo gerente, ligado a um local). Uma sessão aberta por terminal; qualquer membro ativo abre, vende e fecha. Estoque da venda sai do local do caixa.
+- Fechamento às cegas: informa **só o dinheiro** contado. `fechar_caixa` devolve só o nº da sessão. Esperado e diferença são gravados e **só o gerente vê** (vendedor também não lê `caixa_movimento`).
+- Dinheiro esperado = abertura + suprimentos − sangrias (+ vendas em dinheiro − troco, a partir da etapa de venda: recriar `caixa_dinheiro_esperado`).
+- Suprimento e sangria: PIN + motivo. Reabertura: PIN; só a última sessão do terminal; fechamento anterior fica no histórico (`vigente = false`).
+- Pendente para a etapa de venda: `fechar_caixa` deve recusar se houver venda em andamento.
 
 ### Desconto
 - No item ou no total do cupom, em R$ ou em %.
@@ -163,7 +169,8 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - [x] Etapa 2a — empresa, local, usuários, PIN, autorizações, RLS. Migration `20261210190151_empresa_usuarios_autorizacao.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2a_empresa_usuarios.sql`: 32/32 ok.
 - [x] Etapa 2b — catálogo. Migration `20261210194835_catalogo.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2b_catalogo.sql`: 36/36 ok (2a segue 32/32).
 - [x] Etapa 2c — estoque. Migration `20261210195849_estoque.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2c_estoque.sql`: 31/31 ok (2a 32/32, 2b 36/36).
-- [ ] Próxima: Etapa 2d — caixa (`caixa_sessao`, `caixa_movimento`: abrir, sangria com PIN, fechamento às cegas, reabertura com PIN).
+- [x] Etapa 2d — caixa. Migration `20261210200932_caixa.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2d_caixa.sql`: 27/27 ok (2a 32, 2b 36, 2c 31 — todos ok).
+- [ ] Próxima: Etapa 2e — venda (cupom montado por RPC: abrir venda, incluir/cancelar item, desconto, pagamento, finalizar, cancelar; baixa de estoque; integração com caixa e autorizações).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
