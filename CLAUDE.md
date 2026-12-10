@@ -64,7 +64,8 @@ Todas com `id`, `empresa_id`, auditoria.
 - `movimento_estoque` (sku_id, local_id, tipo, quantidade ±, custo_unit, documento_tipo, documento_id, motivo, observacao) — views `saldo_estoque` e `estoque_consulta`
 - `entrada` + `entrada_item`, `balanco` + `balanco_item`, `transferencia` + `transferencia_item`
 - `caixa` (terminal, local_id), `caixa_sessao`, `caixa_movimento` (abertura/suprimento/sangria), `caixa_fechamento` (contado, esperado, diferença — só gerente)
-- `venda` (numero por empresa, sessao_id, canal, status, subtotal, desconto, total, cliente), `venda_item`, `venda_pagamento`
+- `cliente` (nome, telefone, cpf — opcional na venda)
+- `venda` (numero por empresa, sessao_id, local_id, canal, status aberta/finalizada/cancelada, vendedor_id, cliente_id, valor_bruto, desconto_itens, desconto_venda, total, troco, desconto_autorizado_pct), `venda_item` (preço e custo da inclusão, desconto, status ativo/cancelado), `venda_pagamento` (forma, valor, parcelas, status)
 - `autorizacao` (quem pediu, gerente que autorizou, quando, ação, documento, motivo)
 
 ## Regras de negócio
@@ -127,7 +128,19 @@ Todas com `id`, `empresa_id`, auditoria.
 - Fechamento às cegas: informa **só o dinheiro** contado. `fechar_caixa` devolve só o nº da sessão. Esperado e diferença são gravados e **só o gerente vê** (vendedor também não lê `caixa_movimento`).
 - Dinheiro esperado = abertura + suprimentos − sangrias (+ vendas em dinheiro − troco, a partir da etapa de venda: recriar `caixa_dinheiro_esperado`).
 - Suprimento e sangria: PIN + motivo. Reabertura: PIN; só a última sessão do terminal; fechamento anterior fica no histórico (`vigente = false`).
-- Pendente para a etapa de venda: `fechar_caixa` deve recusar se houver venda em andamento.
+- `fechar_caixa` recusa se houver venda aberta na sessão (hint `venda_em_andamento`).
+
+### Venda
+- Cupom montado por RPC: `abrir_venda`, `alterar_venda` (canal/cliente), `incluir_item`, `cancelar_item`, `aplicar_desconto_item`, `aplicar_desconto_venda`, `registrar_pagamento`, `cancelar_pagamento`, `finalizar_venda`, `cancelar_venda`.
+- **Vendedor da venda = quem a abriu (logado).** Várias vendas abertas por caixa ao mesmo tempo.
+- Cliente: **cadastro opcional** (nome, telefone, CPF opcional); qualquer membro cadastra.
+- Pagamentos: **dinheiro, débito, crédito, Pix, link de pagamento**. Parcelas só em crédito e link (até `parcelas_max`).
+- Item: código pode ser EAN, código SKU ou código de fábrica. Cada inclusão = nova linha. Preço e custo gravados na inclusão.
+- Estoque baixa **só ao finalizar**, do local do caixa, com `travar_estoque`. Sem saldo: PIN por linha (na inclusão) — se o saldo acabar enquanto a venda está aberta, a finalização para com hint `sem_saldo`.
+- Desconto: o maior % já aprovado na venda (limite de quem aplicou ou PIN) fica em `desconto_autorizado_pct`; só pede PIN de novo se o % subir.
+- Cancelar cupom aberto: sem itens ativos → sem PIN; com itens → PIN.
+- **Cancelar venda finalizada: a qualquer tempo, pelo número, com PIN + motivo + um caixa aberto que devolve.** Estoque volta (estorno); dinheiro líquido (dinheiro − troco) sai da gaveta do caixa que devolve (`caixa_movimento` tipo `estorno_venda`). Cartão/Pix/link: devolução fora do sistema, só registro.
+- Hints de erro para a tela: `confirmar_quantidade`, `sem_saldo`, `desconto_acima_limite`, `pin_obrigatorio`, `venda_em_andamento`.
 
 ### Desconto
 - No item ou no total do cupom, em R$ ou em %.
@@ -170,7 +183,8 @@ npx supabase gen types typescript --linked > app/src/lib/database.types.ts
 - [x] Etapa 2b — catálogo. Migration `20261210194835_catalogo.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2b_catalogo.sql`: 36/36 ok (2a segue 32/32).
 - [x] Etapa 2c — estoque. Migration `20261210195849_estoque.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2c_estoque.sql`: 31/31 ok (2a 32/32, 2b 36/36).
 - [x] Etapa 2d — caixa. Migration `20261210200932_caixa.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2d_caixa.sql`: 27/27 ok (2a 32, 2b 36, 2c 31 — todos ok).
-- [ ] Próxima: Etapa 2e — venda (cupom montado por RPC: abrir venda, incluir/cancelar item, desconto, pagamento, finalizar, cancelar; baixa de estoque; integração com caixa e autorizações).
+- [x] Etapa 2e — venda. Migration `20261210202740_venda.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2e_venda.sql`: 35/35 ok (2a 32, 2b 36, 2c 31, 2d 27 — todos ok).
+- [ ] Próxima: Etapa 2f — devolução, troca e vale-troca (forma de pagamento `credito_loja`; prazo de troca e validade do vale por empresa).
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
