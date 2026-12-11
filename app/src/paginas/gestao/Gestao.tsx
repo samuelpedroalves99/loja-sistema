@@ -1,6 +1,5 @@
 // Ambiente de Gestão (gerente): menu lateral fixo + conteúdo no meio.
-// O Painel já está no visual novo; as demais telas ainda são as da primeira versão
-// (envolvidas em .legado) e ganham o visual novo na etapa 5e.
+// Todas as telas da Gestão já estão no visual novo (etapa 5a+); o caixa ganha o visual na 5e.
 import { useState, type ComponentType } from 'react'
 import {
   ChevronsUpDown,
@@ -29,11 +28,11 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { cn } from '@/lib/utils'
 import { useSessao } from '@/lib/sessao'
 import Painel from './Painel'
-import Produtos from '../gerente/Produtos'
-import Entradas from '../gerente/Entradas'
-import Equipe from '../gerente/Equipe'
-import Caixas from '../gerente/Caixas'
-import MeuPin from '../gerente/MeuPin'
+import Produtos from './Produtos'
+import Entradas from './Entradas'
+import Equipe from './Equipe'
+import Caixas from './Caixas'
+import MeuPin from './MeuPin'
 
 export type TelaGestao = 'painel' | 'produtos' | 'entradas' | 'equipe' | 'caixas' | 'pin'
 
@@ -76,7 +75,6 @@ export default function Gestao() {
     setTela(t)
     setMenuAberto(false)
   }
-  const voltar = () => setTela('painel')
 
   const menu = (
     <div className="flex h-full flex-col">
@@ -179,17 +177,12 @@ export default function Gestao() {
         </header>
 
         <main className="flex-1">
-          {tela === 'painel' ? (
-            <Painel empresaId={atual.empresa_id} onIr={ir} />
-          ) : (
-            <div className="legado">
-              {tela === 'produtos' && <Produtos onVoltar={voltar} />}
-              {tela === 'entradas' && <Entradas onVoltar={voltar} />}
-              {tela === 'equipe' && <Equipe onVoltar={voltar} />}
-              {tela === 'caixas' && <Caixas onVoltar={voltar} />}
-              {tela === 'pin' && <MeuPin onVoltar={voltar} />}
-            </div>
-          )}
+          {tela === 'painel' && <Painel empresaId={atual.empresa_id} onIr={ir} />}
+          {tela === 'equipe' && <Equipe />}
+          {tela === 'caixas' && <Caixas />}
+          {tela === 'pin' && <MeuPin />}
+          {tela === 'produtos' && <Produtos />}
+          {tela === 'entradas' && <Entradas />}
         </main>
       </div>
     </div>

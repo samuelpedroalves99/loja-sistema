@@ -2664,8 +2664,8 @@ export type Database = {
         Returns: undefined
       }
       definir_meu_pin: {
-        Args: { p_empresa_id: string; p_pin: string }
-        Returns: undefined
+        Args: { p_empresa_id: string; p_pin: string; p_pin_atual?: string }
+        Returns: Json
       }
       definir_preco: {
         Args: { p_custo: number; p_preco_venda: number; p_produto_id: string }
@@ -2823,6 +2823,7 @@ export type Database = {
         Args: { p_empresa_id: string }
         Returns: undefined
       }
+      tenho_pin: { Args: { p_empresa_id: string }; Returns: boolean }
       terminal_atual: {
         Args: Record<PropertyKey, never>
         Returns: {

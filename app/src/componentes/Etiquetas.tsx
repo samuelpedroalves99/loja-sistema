@@ -3,6 +3,12 @@
 // Para usar impressora térmica depois, basta trocar o FORMATO abaixo.
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ArrowLeft, Printer } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Mensagem } from '@/paginas/gestao/comum'
 import { CodigoBarras } from '../lib/ean13'
 import { reais } from '../lib/formato'
 import { mensagemErro, supabase } from '../lib/supabase'
@@ -109,61 +115,72 @@ export default function Etiquetas({ empresaId, pecas, titulo, onVoltar }: { empr
   ))
 
   return (
-    <main className="pagina">
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-8">
       <style>{`
         .folha-etiquetas { width: 210mm; height: 297mm; padding: ${FORMATO.margemTopoMm}mm ${FORMATO.margemLadoMm}mm;
           grid-template-columns: repeat(${FORMATO.colunas}, ${FORMATO.larguraMm}mm); grid-auto-rows: ${FORMATO.alturaMm}mm; }
         @media print { @page { size: ${FORMATO.pagina}; margin: 0; } }
       `}</style>
-      <header className="topo nao-imprimir">
+      <div className="space-y-3">
+        <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={onVoltar}>
+          <ArrowLeft /> Voltar
+        </Button>
         <div>
-          <strong>Etiquetas</strong>
-          <span>{titulo}</span>
+          <h1 className="text-2xl font-semibold tracking-tight">Etiquetas</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{titulo}</p>
         </div>
-        <button className="link" onClick={onVoltar}>
-          Voltar
-        </button>
-      </header>
-      {erro && <p className="erro">{erro}</p>}
-      {semPreco.length > 0 && <p className="erro">Sem preço: {semPreco.map((s) => s.codigo_sku).join(', ')}. Defina o preço antes de imprimir.</p>}
+      </div>
+      <Mensagem>{erro}</Mensagem>
+      {semPreco.length > 0 && <Mensagem>Sem preço: {semPreco.map((s) => s.codigo_sku).join(', ')}. Defina o preço antes de imprimir.</Mensagem>}
 
-      <div className="cartao largo">
-        <p className="rotulo">Quantas etiquetas de cada peça?</p>
-        <section className="lista">
-          {pecas.map((p) => {
-            const i = info.get(p.sku_id)
-            return (
-              <div key={p.sku_id} className="linha">
-                <div>
-                  <strong>{i ? `${i.descricao} · ${i.cor} · ${i.tamanho}` : '…'}</strong>
-                  <span>{i?.codigo_sku}</span>
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <Card className="py-0">
+          <div className="border-b bg-muted/50 px-5 py-2.5 text-xs font-medium text-muted-foreground uppercase">Quantas etiquetas de cada peça?</div>
+          <div className="divide-y">
+            {pecas.map((p) => {
+              const i = info.get(p.sku_id)
+              return (
+                <div key={p.sku_id} className="flex items-center gap-3 px-5 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{i ? `${i.descricao} · ${i.cor} · ${i.tamanho}` : '…'}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{i?.codigo_sku}</p>
+                  </div>
+                  <Input
+                    className="w-20 text-center"
+                    inputMode="numeric"
+                    value={qtds[p.sku_id] ?? 0}
+                    onChange={(e) => setQtds({ ...qtds, [p.sku_id]: Math.min(999, Number(e.target.value.replace(/\D/g, '')) || 0) })}
+                  />
                 </div>
-                <input
-                  className="qtd"
-                  inputMode="numeric"
-                  value={qtds[p.sku_id] ?? 0}
-                  onChange={(e) => setQtds({ ...qtds, [p.sku_id]: Math.min(999, Number(e.target.value.replace(/\D/g, '')) || 0) })}
-                />
-              </div>
-            )
-          })}
-        </section>
-        <label>
-          Pular etiquetas no começo da folha (para aproveitar folha já usada)
-          <input inputMode="numeric" value={pular} onChange={(e) => setPular(Math.min(POR_FOLHA - 1, Number(e.target.value.replace(/\D/g, '')) || 0))} />
-        </label>
-        <p className="suave">
-          {total} etiqueta(s) em {folhas.length} folha(s) A4 ({POR_FOLHA} por folha, {FORMATO.larguraMm} × {FORMATO.alturaMm} mm). Na janela de impressão
-          use <strong>Tamanho A4</strong>, <strong>Escala 100%</strong> e <strong>Margens: nenhuma</strong>.
-        </p>
-        <button className="primario" disabled={total === 0} onClick={() => window.print()}>
-          Imprimir etiquetas
-        </button>
+              )
+            })}
+          </div>
+        </Card>
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="space-y-1.5">
+              <Label htmlFor="pular">Pular etiquetas no começo da folha</Label>
+              <Input id="pular" inputMode="numeric" value={pular} onChange={(e) => setPular(Math.min(POR_FOLHA - 1, Number(e.target.value.replace(/\D/g, '')) || 0))} />
+              <p className="text-xs text-muted-foreground">Para aproveitar uma folha já usada.</p>
+            </div>
+            <div className="rounded-lg bg-secondary px-3 py-2.5 text-sm">
+              <p className="font-semibold">
+                {total} etiqueta(s) em {folhas.length} folha(s) A4
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {POR_FOLHA} por folha, {FORMATO.larguraMm} × {FORMATO.alturaMm} mm. Na impressão: <strong>A4</strong>, <strong>escala 100%</strong>, <strong>margens nenhuma</strong>.
+              </p>
+            </div>
+            <Button className="w-full" size="lg" disabled={total === 0} onClick={() => window.print()}>
+              <Printer /> Imprimir etiquetas
+            </Button>
+          </CardContent>
+        </Card>
       </div>
 
-      <p className="rotulo">Prévia</p>
+      <p className="text-sm font-medium text-muted-foreground">Prévia</p>
       <div className="previa-etiquetas">{desenho}</div>
       {createPortal(<div className="impressao-etiquetas">{desenho}</div>, document.body)}
-    </main>
+    </div>
   )
 }

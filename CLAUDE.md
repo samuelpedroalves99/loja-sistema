@@ -110,7 +110,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos** (parâmetros da empresa: 3–10 erros, 5–120 min).
-- PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin`).
+- PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin(empresa, novo, atual)`). **Trocar exige o PIN atual** (errar conta erro e bloqueia, devolve `ok=false`); novo ≠ atual; o 1º cadastro não pede o atual. `tenho_pin(empresa)` diz à tela se pede o atual.
 - O gerente **pode autorizar a própria ação** (solicitante = gerente), sempre com PIN e motivo.
 - PIN errado não dá erro (raise) na função: devolve `ok=false`, senão o rollback apagaria a contagem de erros.
 - Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (parâmetro da empresa, 1–30 min). Depois de consumida não serve de novo.
@@ -118,7 +118,7 @@ Todas com `id`, `empresa_id`, auditoria.
 ### Empresas e usuários
 - **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente', 'SIG');` (sigla de 3 letras). Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
 - A pessoa cria o próprio login antes; o gerente a vincula pelo e-mail (`adicionar_usuario`) informando perfil e limite de desconto. Gerente sempre tem limite 100%.
-- A empresa nunca fica sem gerente ativo (`alterar_usuario` bloqueia).
+- A empresa nunca fica sem gerente ativo (`alterar_usuario` bloqueia). **Ninguém desativa nem muda o próprio perfil** (pode mudar nome/desconto).
 
 ### Estoque
 - Entrada: rascunho → finalizada (gera movimentos) ou cancelada. Cancelar finalizada = **estorno**; recusado se a mercadoria já saiu do local. Custo médio não é recalculado no cancelamento.
@@ -229,12 +229,13 @@ npm run lint         # verificador de código
 - [x] Etapa 4a — painel do gerente (banco). Migration `20261211170601_painel_gerente.sql` **aplicada no `loja-dev`** em 2026-12-11: `painel_gerente(empresa, inicio, fim)` (só gerente; resumo com lucro/margem e período anterior, por dia, mais vendidos, por categoria/vendedora/canal/pagamento, trocas, cancelamentos, pendências de agora) e parâmetro `empresa.estoque_baixo_qtd` (padrão 1). Venda conta no dia em que foi finalizada (São Paulo); desconto do cupom rateado; dinheiro sem troco. Teste `etapa_4a_painel.sql`: 17/17 (252 no total).
 - [x] Etapa 5a — visual novo e Gestão (sem migration). Login Selling; gerente entra na **Gestão**: menu lateral (Painel, Produtos e preços, Entrada de mercadoria, Equipe, Caixas e aparelhos, Meu PIN) e **painel interativo** (Hoje/7 dias/Mês/Ano/Datas; 6 indicadores com variação vs período anterior; gráfico por dia ou por mês com linha do período anterior e rótulos de valor; roscas por canal e pagamento; categorias; top 10; vendedoras; pendências e estoque baixo ajustável). Testado pelo Samuel: aprovado ("ficou linda a coloração").
 
+- [x] Etapa 5a+ — todas as telas da Gestão no visual novo (Equipe com desconto/desativar/reativar, Caixas, Meu PIN, Produtos, detalhe com grade, Categorias/Cores, Entradas, Etiquetas; confirmações em janela, sem `confirm()`/`prompt()`). Telas em `app/src/paginas/gestao/` (peças comuns em `comum.tsx`); `paginas/gerente/` foi removida. **Erros do banco nunca aparecem crus:** `mensagemErro` traduz regras pelo nome (`REGRAS` em `lib/supabase.ts`) e códigos Postgres (23505, 23503, 23514, 23502, 42501). Migration `20261211181357_troca_pin_e_proprio_acesso.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `etapa_5a_pin_acesso.sql`: 15/15 (267 no total). Testado pelo Samuel: ok.
+
 ### Redesenho em andamento (decidido em 2026-12-11)
-- **5a+ Telas da Gestão no visual novo** (produtos, entradas, equipe, caixas, PIN).
-- **5b Login da loja e segurança:** login da loja (ex.: `shopbe` + senha) → escolher **Gestão** (PIN de 6 dígitos) ou **Caixa** (código da vendedora). Só funciona em **aparelho liberado** pelo gerente com PIN; lista de aparelhos com desligar; registro de acessos e alerta de tentativas; trava contra chute de código; Gestão tranca após 10 min parada; trocar a senha da loja desconecta todos. Login pessoal por e-mail do gerente continua (acesso de casa).
+- **5b Admin master + login da loja e segurança:** o e-mail do Samuel vira **admin master** (entra em todas as lojas e vê parâmetros); a Shop Be ganha **outro gerente** (login da loja + PIN) e uma **vendedora de teste**, para validar cada nível da hierarquia. login da loja (ex.: `shopbe` + senha) → escolher **Gestão** (PIN de 6 dígitos) ou **Caixa** (código da vendedora). Só funciona em **aparelho liberado** pelo gerente com PIN; lista de aparelhos com desligar; registro de acessos e alerta de tentativas; trava contra chute de código; Gestão tranca após 10 min parada; trocar a senha da loja desconecta todos. Login pessoal por e-mail do gerente continua (acesso de casa).
 - **5c Vendedora cadastra** produto, cores/tamanhos e entrada (sem ver custo); **preço e custo só gerente** (sem preço = pendência).
 - **5d Venda única:** acaba a venda em espera; sem peça, Esc/Sair descarta; com peça, só finaliza ou cancela o cupom (PIN).
-- **5e Caixa no visual novo** (venda, pagamento, troca, histórico, etiquetas).
+- **5e Caixa no visual novo** (venda, pagamento, troca, histórico, abrir/fechar) — feita **junto com a 5d**, logo depois da 5b (pedido do Samuel: caixa moderno e claro).
 - Depois: cliente na venda, etiquetas a partir do produto, ambiente admin, tema por loja. Ajuste pequeno: mensagens de erro do banco na troca ainda citam o nº interno da venda.
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 
