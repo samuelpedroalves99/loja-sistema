@@ -919,6 +919,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           devolucao_em_dinheiro: boolean
+          estoque_baixo_qtd: number
           id: string
           nome: string
           parcelas_max: number
@@ -939,6 +940,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           devolucao_em_dinheiro?: boolean
+          estoque_baixo_qtd?: number
           id?: string
           nome: string
           parcelas_max?: number
@@ -958,6 +960,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           devolucao_em_dinheiro?: boolean
+          estoque_baixo_qtd?: number
           id?: string
           nome?: string
           parcelas_max?: number
@@ -2710,6 +2713,14 @@ export type Database = {
       }
       meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
       novo_codigo_vendedor: { Args: { p_empresa_id: string }; Returns: string }
+      painel_gerente: {
+        Args: { p_empresa_id: string; p_fim: string; p_inicio: string }
+        Returns: Json
+      }
+      painel_resumo: {
+        Args: { p_empresa_id: string; p_fim: string; p_ini: string }
+        Returns: Json
+      }
       precos_com_custo: {
         Args: { p_empresa_id: string; p_somente_vigentes?: boolean }
         Returns: {

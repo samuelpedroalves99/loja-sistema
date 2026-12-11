@@ -4,6 +4,7 @@
 //   (se ainda não há login, entra com e-mail e senha uma vez). "Voltar ao caixa" só tranca a área.
 // - Computador comum → login por e-mail → escolher loja → início.
 import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { configuracaoFaltando } from './lib/supabase'
 import { useSessao } from './lib/sessao'
 import { useCaixa } from './lib/caixa'
@@ -21,7 +22,7 @@ export default function App() {
 
   if (configuracaoFaltando) {
     return (
-      <main className="centro">
+      <main className="legado centro">
         <div className="cartao">
           <h1>Falta configurar</h1>
           <p>
@@ -32,20 +33,35 @@ export default function App() {
       </main>
     )
   }
-  if (carregando || caixa.carregando) return <main className="centro">Carregando…</main>
+  if (carregando || caixa.carregando)
+    return (
+      <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">
+        <Loader2 className="size-5 animate-spin" />
+      </main>
+    )
 
   if (caixa.terminal && !areaGerente) {
     return (
-      <TelaCaixa
-        onAreaGerente={() => {
-          setDestravado(!sessao) // sem login guardado: o próprio login por e-mail é a conferência
-          setAreaGerente(true)
-        }}
-      />
+      <div className="legado">
+        <TelaCaixa
+          onAreaGerente={() => {
+            setDestravado(!sessao) // sem login guardado: o próprio login por e-mail é a conferência
+            setAreaGerente(true)
+          }}
+        />
+      </div>
     )
   }
 
-  const telaPessoa = !sessao ? <Login /> : !atual ? <EscolherEmpresa /> : <Inicio />
+  const telaPessoa = !sessao ? (
+    <Login />
+  ) : !atual ? (
+    <div className="legado">
+      <EscolherEmpresa />
+    </div>
+  ) : (
+    <Inicio />
+  )
   if (!caixa.terminal) return telaPessoa
 
   // Área do gerente aberta no computador do caixa.
@@ -55,15 +71,19 @@ export default function App() {
     await caixa.recarregar()
   }
   if (sessao && !destravado) {
-    return <DestravarGerente empresaId={caixa.terminal.empresa_id} onDestravado={() => setDestravado(true)} onCancelar={trancar} />
+    return (
+      <div className="legado">
+        <DestravarGerente empresaId={caixa.terminal.empresa_id} onDestravado={() => setDestravado(true)} onCancelar={trancar} />
+      </div>
+    )
   }
   return (
     <>
-      <div className="barra-caixa">
+      <div className="flex items-center justify-between gap-3 bg-[#3d3630] px-4 py-2 text-sm text-white">
         <span>
           Computador do {caixa.terminal.caixa_nome} · área do gerente
         </span>
-        <button className="link" onClick={trancar}>
+        <button className="font-medium underline-offset-4 hover:underline" onClick={trancar}>
           Voltar ao caixa
         </button>
       </div>
