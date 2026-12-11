@@ -97,7 +97,8 @@ Todas com `id`, `empresa_id`, auditoria.
 - `usuario_atual(empresa)` é o ponto único de identidade: no terminal devolve o **operador** (sem operador → hint `operador_obrigatorio`). Tudo fica em nome de quem está operando.
 - O terminal só opera **o próprio caixa** (`validar_caixa_do_terminal` em abrir/fechar caixa e abrir venda). **Pendência:** sangria, suprimento e reabertura feitas no terminal ainda não conferem o caixa (só importa com 2+ PCs).
 - Risco aceito: quem souber o código de um colega antes do primeiro acesso cria a senha dele; o gerente resolve com o reset.
-- Ativar o login de computador exige ligar **"Anonymous sign-ins"** no painel do Supabase (Authentication → Sign In / Providers) — fazer na Etapa 3c.
+- Login anônimo ligado no `loja-dev` (Authentication → Sign In / Providers → Allow anonymous sign-ins). Em produção, ligar também.
+- No app há **dois clientes Supabase** (`app/src/lib/supabase.ts`): `supabase` (pessoa, e-mail) e `supabaseCaixa` (computador, `storageKey: 'loja.caixa'`). Assim o gerente entra e sai no PC do caixa sem desligar o caixa.
 
 ### Autorização do gerente (PIN)
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
@@ -210,7 +211,9 @@ npm run lint         # verificador de código
 - [x] Etapa 2f — troca, crédito de troca e parâmetros. Migration `20261210204845_troca_vale_parametros.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2f_troca_vale.sql`: 24/24 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35 — todos ok).
 - [x] Etapa 3a — app: login, criar login, escolha de loja, menu inicial por perfil. Testado: login errado mostra mensagem em português (ligação com o Supabase ok). Testes do banco agora rodam **com dados reais** no banco (conferido simulando uma loja real: 185/185).
 - [x] Etapa 3b — acesso por computador-caixa + código de vendedor; PIN para abrir/fechar caixa. Migration `20261210220815_terminal_codigo_vendedor.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `supabase/testes/etapa_3b_terminal_vendedor.sql`: 36/36 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35, 2f 24 — todos ok, com a loja real Shop Be no banco).
-- [ ] Próxima: Etapa 3c — telas: ativar PC como caixa, teclado de código/senha, abrir caixa com PIN, PDV e consulta de estoque; no gerente, cadastrar vendedor e gerar código.
+- [x] Etapa 3c — telas de acesso e caixa (sem migration). Gerente: Meu PIN, Equipe (cadastrar vendedor, gerar código, resetar senha), Caixas (criar caixa, "usar este computador", desligar computador). Caixa: teclado de código/senha (1º acesso cria senha), abrir/fechar com PIN, trocar vendedor, "Área do gerente" sem desligar o caixa. Login anônimo ligado no `loja-dev`. Testado pelo Samuel na Shop Be: tudo funcionou.
+- [ ] **Pendente — simplificar o acesso:** Samuel achou burocrático (PIN + código + senha repetidos). Alinhar um formato mais leve **antes** da Etapa 3d.
+- [ ] Próxima: Etapa 3d — PDV (bipar, desconto, pagamento, finalizar) e consulta de estoque no caixa.
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).

@@ -61,3 +61,44 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
 }
 .bloco small { font-weight: 400; color: var(--suave); font-size: 0.85rem; }
+
+/* ---- Etapa 3c: caixa, teclado, listas ---- */
+.suave { color: var(--suave); }
+select { font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); border-radius: 10px; background: #fff; }
+.secundario { background: var(--cartao); color: var(--primaria); border: 2px solid var(--primaria); padding: 0.6rem 0.9rem; font-weight: 700; }
+
+.teclado { display: flex; flex-direction: column; gap: 0.9rem; }
+.visor { display: flex; justify-content: center; gap: 0.6rem; }
+.visor span {
+  width: 3rem; height: 3.4rem; border: 2px solid var(--borda); border-radius: 10px;
+  display: grid; place-items: center; font-size: 1.8rem; font-weight: 700;
+}
+.visor span.cheia { border-color: var(--primaria); }
+.teclas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.teclas button {
+  min-height: 64px; font-size: 1.6rem; font-weight: 700; background: var(--cartao); border: 1px solid var(--borda);
+}
+.teclas button.apagar { font-size: 1rem; color: var(--suave); }
+
+.barra-caixa {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  background: var(--primaria); color: var(--primaria-texto); padding: 0.5rem 1rem; font-size: 0.9rem;
+}
+.barra-caixa .link { color: var(--primaria-texto); }
+.rodape-caixa { text-align: center; margin: -3rem 0 1rem; }
+.centro-baixo { display: grid; place-items: center; padding: 1rem 0; }
+
+.cartao.largo { max-width: none; margin-top: 1.5rem; }
+.destaque { max-width: none; margin-bottom: 1rem; border-color: var(--primaria); text-align: center; }
+.codigo-grande { font-size: 3rem; font-weight: 800; letter-spacing: 0.4rem; color: var(--primaria); }
+
+.lista { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1rem; }
+.linha {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+  background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 0.9rem 1rem;
+}
+.linha > div:first-child { display: flex; flex-direction: column; }
+.linha span { color: var(--suave); font-size: 0.9rem; }
+.linha.inativo { opacity: 0.55; }
+.acoes-linha { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.codigo { font-weight: 700; color: var(--texto) !important; font-size: 1rem !important; }
