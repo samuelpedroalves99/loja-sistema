@@ -302,7 +302,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
       {modo === 'menu' && (
         <p className="rodape">
           <button className="link" onClick={onAreaGerente}>
-            Área do gerente
+            Sair do caixa (ir para a Gestão)
           </button>
         </p>
       )}

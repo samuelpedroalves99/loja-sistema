@@ -1,6 +1,6 @@
 // Cliente do Supabase usado pelo app inteiro.
 // Lê a URL e a chave PÚBLICA do arquivo app/.env.local (nunca vai para o Git).
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -8,31 +8,47 @@ const chave = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const configuracaoFaltando = !url || !chave
 
-// Login de PESSOA (gerente por e-mail).
-export const supabase = createClient<Database>(
+// Login de PESSOA (admin ou gerente por e-mail, acesso de casa).
+export const supabasePessoa = createClient<Database>(
   url || 'http://configure-o-env-local',
   chave || 'sem-chave',
 )
 
-// Login do COMPUTADOR DO CAIXA (anônimo). Fica guardado separado, com outra chave
-// no navegador: assim o gerente pode entrar e sair no mesmo PC sem desligar o caixa.
+// Login da LOJA (ex.: shopbe), usado nos aparelhos liberados (Gestão com PIN e Caixa).
+// Guardado separado no navegador (outra chave) para não se misturar com o login de pessoa.
 export const supabaseCaixa = createClient<Database>(
   url || 'http://configure-o-env-local',
   chave || 'sem-chave',
   { auth: { storageKey: 'loja.caixa' } },
 )
+export const supabaseLoja = supabaseCaixa
+
+// Domínio técnico do login da loja: usuário "shopbe" = shopbe@lojas.selling.app (mesmo do banco).
+export const emailDaLoja = (usuario: string) => `${usuario.trim().toLowerCase()}@lojas.selling.app`
+
+// `supabase` = o cliente em uso agora. As telas da Gestão usam este: com login de pessoa
+// fala como a pessoa; na Gestão aberta num aparelho da loja, fala como o login da loja
+// (o banco sabe qual gerente entrou com PIN naquele aparelho).
+let clienteAtivo: SupabaseClient<Database> = supabasePessoa
+export function usarClienteDaLoja(sim: boolean) {
+  clienteAtivo = sim ? supabaseLoja : supabasePessoa
+}
+export const supabase = new Proxy({} as SupabaseClient<Database>, {
+  get(_alvo, prop) {
+    const valor = (clienteAtivo as unknown as Record<string | symbol, unknown>)[prop]
+    return typeof valor === 'function' ? (valor as (...a: unknown[]) => unknown).bind(clienteAtivo) : valor
+  },
+})
 
 // Traduz as mensagens de erro mais comuns do login para português.
 export function mensagemErro(erro: unknown): string {
   const msg = erro instanceof Error ? erro.message : String((erro as { message?: string })?.message ?? erro)
   const traducoes: Record<string, string> = {
-    'Invalid login credentials': 'E-mail ou senha incorretos.',
+    'Invalid login credentials': 'Usuário/e-mail ou senha incorretos.',
     'Email not confirmed': 'Confirme seu e-mail antes de entrar (veja a caixa de entrada).',
     'User already registered': 'Já existe um login com este e-mail.',
     'Password should be at least 6 characters.': 'A senha precisa ter pelo menos 6 caracteres.',
     'Failed to fetch': 'Sem conexão com o servidor. Confira a internet.',
-    'Anonymous sign-ins are disabled':
-      'O login de computador está desligado no Supabase (Authentication → Sign In / Providers → Allow anonymous sign-ins).',
   }
   if (traducoes[msg]) return traducoes[msg]
 
@@ -64,7 +80,8 @@ const REGRAS: Record<string, string> = {
   usuario_empresa_codigo_key: 'Esse código de vendedor já está em uso.',
   caixa_sessao_aberta_uk: 'Este caixa já está aberto.',
   balanco_aberto_uk: 'Já existe um balanço aberto neste local.',
-  terminal_caixa_ativo_idx: 'Este caixa já tem um computador ativo.',
+  terminal_caixa_ativo_idx: 'Este caixa já tem um aparelho ligado.',
+  terminal_aparelho_ativo_idx: 'Este aparelho já é outro caixa.',
   empresa_sigla_key: 'Essa sigla já é usada por outra loja.',
 }
 

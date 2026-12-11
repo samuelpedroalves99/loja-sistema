@@ -9,7 +9,8 @@
 -- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
 -- Pode rodar com dados reais no banco.
 --
--- "Logar" como o computador do caixa = claims com is_anonymous = true.
+-- Desde a 5b o caixa é um APARELHO liberado do login da loja (não existe mais o
+-- login anônimo). "Logar" como o aparelho = claims do login da loja + session_id.
 -- =============================================================================
 do $teste$
 declare
@@ -20,8 +21,12 @@ declare
     u_g1     uuid := gen_random_uuid();    -- gerente A (e-mail)
     u_v1     uuid := gen_random_uuid();    -- vendedor A com e-mail (para testar recusa)
     u_g2     uuid := gen_random_uuid();    -- gerente B
-    u_t      uuid := gen_random_uuid();    -- computador do Caixa 1 (anônimo)
-    u_t2     uuid := gen_random_uuid();    -- outro computador (anônimo)
+    u_t      uuid := gen_random_uuid();    -- login da loja A (shopa)
+    s1       uuid := gen_random_uuid();    -- sessão do aparelho do Caixa 1
+    s2       uuid := gen_random_uuid();    -- sessão de outro aparelho (não liberado)
+    c_t      text;                         -- claims do aparelho do caixa
+    c_t2     text;                         -- claims do outro aparelho
+    apar     uuid;
     emp_a    uuid;  emp_b uuid;
     loja     uuid;  ue_g1 uuid;
     cat      uuid;  cor_pre uuid;  t_m uuid;  prod uuid;  sku_pm uuid;  ent uuid;
@@ -43,9 +48,11 @@ begin
             (u_g1, 'g1@teste.local', 'authenticated', 'authenticated'),
             (u_v1, 'v1@teste.local', 'authenticated', 'authenticated'),
             (u_g2, 'g2@teste.local', 'authenticated', 'authenticated');
-        insert into auth.users (id, aud, role, is_anonymous) values
-            (u_t,  'authenticated', 'authenticated', true),
-            (u_t2, 'authenticated', 'authenticated', true);
+        insert into auth.users (id, email, aud, role) values
+            (u_t, 'shopa@lojas.selling.app', 'authenticated', 'authenticated');
+        insert into auth.sessions (id, user_id, created_at) values (s1, u_t, now()), (s2, u_t, now());
+        c_t  := json_build_object('sub', u_t, 'role', 'authenticated', 'session_id', s1)::text;
+        c_t2 := json_build_object('sub', u_t, 'role', 'authenticated', 'session_id', s2)::text;
         emp_a := public.criar_empresa('Empresa Teste A', 'g1@teste.local', 'Gerente A');
         emp_b := public.criar_empresa('Empresa Teste B', 'g2@teste.local', 'Gerente B');
         insert into public.usuario_empresa (empresa_id, user_id, nome, perfil, desconto_max_pct)
@@ -53,6 +60,7 @@ begin
         select id into loja  from public.local where empresa_id = emp_a;
         select id into ue_g1 from public.usuario_empresa where user_id = u_g1;
         select id into t_m   from public.tamanho where empresa_id = emp_a and nome = 'M';
+        perform public.definir_login_loja(emp_a, 'shopa');   -- como no SQL Editor (sem login)
 
         execute 'set local role authenticated';
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
@@ -68,7 +76,7 @@ begin
         perform public.finalizar_entrada(ent);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 2') returning id into cx2;
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
 
         -- ---------------------------------------------------------------------
         -- Gerente cadastra vendedor e gera códigos
@@ -99,50 +107,43 @@ begin
             r := r || E'\nok     T04 só gerente cadastra vendedor';
         end;
         begin
-            perform public.preparar_terminal(cx1);
-            r := r || E'\nFALHOU T05 vendedor não deveria ativar computador';
+            perform public.vincular_caixa(cx1, gen_random_uuid());
+            r := r || E'\nFALHOU T05 vendedor não deveria ligar aparelho ao caixa';
         exception when others then
-            r := r || E'\nok     T05 só gerente ativa computador como caixa';
+            r := r || E'\nok     T05 só gerente liga aparelho ao caixa';
         end;
 
         -- ---------------------------------------------------------------------
-        -- Ativação do computador
+        -- Aparelho do caixa: login da loja + liberação com PIN + ligar ao caixa
         -- ---------------------------------------------------------------------
+        perform set_config('request.jwt.claims', c_t, true);
+        res := public.loja_estado(null);
+        r := r || case when not (res->>'liberado')::boolean and res->'gerentes'->0->>'nome' = 'Gerente A'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T06 login da loja em aparelho novo: não liberado, lista o gerente';
+        select count(*) into n from public.estoque_consulta;
+        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T07 aparelho não liberado não lê nada';
+
+        res := public.liberar_aparelho('Caixa da frente', ue_g1, '000000');
+        r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T08 PIN errado não libera o aparelho';
+
+        res := public.liberar_aparelho('Caixa da frente', ue_g1, '123456');
+        token := res->>'token';
+        apar  := (res->>'aparelho_id')::uuid;
+        res := public.loja_estado(token);
+        r := r || case when (res->>'liberado')::boolean and res->>'aparelho_nome' = 'Caixa da frente' and res->'caixa' = 'null'::jsonb
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T09 PIN certo libera o aparelho (ainda não é caixa)';
+
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        token := public.preparar_terminal(cx1);
-        begin
-            perform public.ativar_terminal(token);      -- gerente, login de pessoa
-            r := r || E'\nFALHOU T06 login de pessoa não deveria virar caixa';
-        exception when others then
-            r := r || E'\nok     T06 login de pessoa (e-mail) não vira caixa';
-        end;
-
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
-        begin
-            perform public.ativar_terminal('convite-errado');
-            r := r || E'\nFALHOU T07 convite errado deveria falhar';
-        exception when others then
-            r := r || E'\nok     T07 convite errado recusado';
-        end;
-
-        res := public.ativar_terminal(token);
+        perform public.vincular_caixa(cx1, apar);
+        perform set_config('request.jwt.claims', c_t, true);
+        res := public.entrar_caixa();
         r := r || case when res->>'caixa_nome' = 'Caixa 1' and res->'operador' = 'null'::jsonb and res->>'sessao_id' is null
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T08 computador ativado como Caixa 1, ninguém dentro, caixa fechado';
-
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t2, 'role', 'authenticated', 'is_anonymous', true)::text, true);
-        begin
-            perform public.ativar_terminal(token);
-            r := r || E'\nFALHOU T09 convite não deveria valer duas vezes';
-        exception when others then
-            r := r || E'\nok     T09 convite vale uma vez só';
-        end;
-        r := r || case when public.meu_terminal() is null
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T10 computador não ativado não é caixa';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T10 aparelho ligado ao Caixa 1, ninguém dentro, caixa fechado';
 
         -- ---------------------------------------------------------------------
         -- Terminal sem ninguém dentro / limites do terminal
         -- ---------------------------------------------------------------------
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
+        perform set_config('request.jwt.claims', c_t, true);
         begin
             perform public.abrir_caixa(cx1, 0);
             r := r || E'\nFALHOU T11 sem vendedor dentro não deveria abrir caixa';
@@ -215,7 +216,7 @@ begin
             get stacked diagnostics v_hint = pg_exception_hint;
             r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T21 fechar caixa exige PIN do gerente';
         end;
-        res := public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'Fim do dia');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'fechar_caixa', 'Fim do dia');
         aut_abre := (res->>'autorizacao_id')::uuid;   -- conferido no T31 (o computador não lê autorizacao)
         n := public.fechar_caixa(ses, 200, aut_abre);
         r := r || case when (select status from public.caixa_sessao where id = ses) = 'fechada'
@@ -257,7 +258,7 @@ begin
         -- Gerente volta à área dele no PC do caixa só com o PIN (conferir_meu_pin)
         -- ---------------------------------------------------------------------
         begin
-            perform public.conferir_meu_pin(emp_a, '1234');   -- ainda como vendedor com e-mail
+            perform public.conferir_meu_pin(emp_a, '123456');   -- ainda como vendedor com e-mail
             r := r || E'\nFALHOU T33 vendedor não deveria usar conferir_meu_pin';
         exception when others then
             r := r || E'\nok     T33 só gerente confere o próprio PIN';
@@ -267,13 +268,13 @@ begin
         res := public.conferir_meu_pin(emp_a, '9999');
         r := r || case when not (res->>'ok')::boolean and res->>'mensagem' like 'PIN incorreto%'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T34 PIN errado não destrava a área do gerente';
-        res := public.conferir_meu_pin(emp_a, '1234');
+        res := public.conferir_meu_pin(emp_a, '123456');
         r := r || case when (res->>'ok')::boolean
                        then E'\nok     ' else E'\nFALHOU ' end || 'T35 PIN certo destrava a área do gerente';
 
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
+        perform set_config('request.jwt.claims', c_t, true);
         begin
-            perform public.conferir_meu_pin(emp_a, '1234');
+            perform public.conferir_meu_pin(emp_a, '123456');
             r := r || E'\nFALHOU T36 computador do caixa não deveria conferir PIN de gerente';
         exception when others then
             r := r || E'\nok     T36 login do computador não destrava a área do gerente';
@@ -288,11 +289,15 @@ begin
 
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
         perform public.desativar_terminal(cx1);
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
+        perform set_config('request.jwt.claims', c_t, true);
         r := r || case when public.meu_terminal() is null
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T28 computador desativado deixa de ser caixa';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T28 caixa desligado do aparelho deixa de operar';
+        perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
+        perform public.desligar_aparelho(apar);
+        perform set_config('request.jwt.claims', c_t, true);
         select count(*) into n from public.estoque_consulta;
-        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T29 computador desativado não lê mais nada';
+        r := r || case when n = 0 and not (public.loja_estado(token)->>'liberado')::boolean
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T29 aparelho desligado não lê mais nada';
 
         execute 'reset role';
         begin

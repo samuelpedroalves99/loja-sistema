@@ -1,4 +1,4 @@
-// Gestão › Meu PIN: o gerente cadastra ou troca o próprio PIN de autorização (4 a 6 números).
+// Gestão › Meu PIN: o gerente cadastra ou troca o próprio PIN (6 números; os antigos de 4 ainda valem até trocar).
 // Trocar exige o PIN atual (errar conta como erro e pode bloquear). Novo ≠ atual.
 import { useEffect, useState, type FormEvent } from 'react'
 import { CheckCircle2, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
@@ -33,7 +33,7 @@ export default function MeuPin() {
     setErro('')
     setOk(false)
     if (temPin && !/^\d{4,6}$/.test(pinAtual)) return setErro('Digite o seu PIN atual.')
-    if (!/^\d{4,6}$/.test(pin)) return setErro('O novo PIN tem de 4 a 6 números.')
+    if (!/^\d{6}$/.test(pin)) return setErro('O novo PIN tem 6 números.')
     if (pin !== repete) return setErro('Os dois campos do novo PIN não são iguais.')
     if (temPin && pin === pinAtual) return setErro('O novo PIN precisa ser diferente do atual.')
     setEnviando(true)
@@ -80,7 +80,7 @@ export default function MeuPin() {
               <CardTitle className="flex items-center gap-2 text-base">
                 <KeyRound className="size-4 text-muted-foreground" /> {temPin ? 'Trocar PIN' : 'Cadastrar PIN'}
               </CardTitle>
-              <CardDescription>De 4 a 6 números. Não conte para ninguém.</CardDescription>
+              <CardDescription>6 números. Não conte para ninguém.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {temPin === null ? (

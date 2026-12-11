@@ -98,7 +98,7 @@ begin
             r := r || E'\nok     T09 PIN com 7 dígitos recusado';
         end;
 
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
         r := r || E'\nok     T10 gerente cadastra PIN 1234';
 
         begin
@@ -156,14 +156,14 @@ begin
         end;
 
         begin
-            perform public.autorizar_com_pin(ue_g1, '1234', 'sangria', '  ');
+            perform public.autorizar_com_pin(ue_g1, '123456', 'sangria', '  ');
             r := r || E'\nFALHOU T19 motivo vazio deveria ser recusado';
         exception when others then
             r := r || E'\nok     T19 motivo vazio recusado';
         end;
 
         begin
-            perform public.autorizar_com_pin(ue_g1, '1234', 'pular_fila', 'teste');
+            perform public.autorizar_com_pin(ue_g1, '123456', 'pular_fila', 'teste');
             r := r || E'\nFALHOU T20 ação inexistente deveria ser recusada';
         exception when others then
             r := r || E'\nok     T20 ação inexistente recusada';
@@ -173,7 +173,7 @@ begin
         r := r || case when (res->>'ok')::boolean = false and res->>'mensagem' like '%Restam 4%'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T21 PIN errado → ok=false, restam 4 (' || (res->>'mensagem') || ')';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'Retirada para troco');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'Retirada para troco');
         r := r || case when (res->>'ok')::boolean and res ? 'autorizacao_id'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T22 PIN certo → autorização gravada';
 
@@ -184,7 +184,7 @@ begin
         -- GERENTE autoriza a própria ação
         -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        res := public.autorizar_com_pin(ue_g1, '1234', 'reabrir_caixa', 'Fechou por engano');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'reabrir_caixa', 'Fechou por engano');
         r := r || case when (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T24 gerente autoriza a própria ação';
 
         select count(*) into n from public.autorizacao;
@@ -207,7 +207,7 @@ begin
         r := r || case when res->>'mensagem' like '%bloqueado por 15 minutos%'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T27 5º erro bloqueia o PIN (' || (res->>'mensagem') || ')';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'teste bloqueio');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'teste bloqueio');
         r := r || case when (res->>'ok')::boolean = false and res->>'mensagem' like '%bloqueado%'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T28 bloqueado: nem o PIN certo passa';
 
@@ -219,7 +219,7 @@ begin
         r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T29 gerente B não vê autorizações da A';
 
         begin
-            perform public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'tentativa');
+            perform public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'tentativa');
             r := r || E'\nFALHOU T30 usuário da B não deveria usar gerente da A';
         exception when others then
             r := r || E'\nok     T30 usuário da B não usa gerente da A';

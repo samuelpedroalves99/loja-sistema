@@ -55,7 +55,7 @@ begin
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 2') returning id into cx2;
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
         r := r || E'\nok     T01 gerente cadastra 2 caixas';
 
         -- ---------------------------------------------------------------------
@@ -96,7 +96,7 @@ begin
             r := r || E'\nok     T06 sangria sem PIN recusada';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'Depósito no banco');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'Depósito no banco');
         aut := (res->>'autorizacao_id')::uuid;
         perform public.registrar_sangria(ses, 30, aut, 'envelope 1');
         execute 'reset role';
@@ -113,7 +113,7 @@ begin
             r := r || E'\nok     T08 autorização não pode ser usada duas vezes';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'suprimento', 'Reforço de troco');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'suprimento', 'Reforço de troco');
         aut := (res->>'autorizacao_id')::uuid;
         begin
             perform public.registrar_sangria(ses, 10, aut);
@@ -126,7 +126,7 @@ begin
         r := r || E'\nok     T10 suprimento de 50 com PIN';
 
         -- autorização vencida (simula 6 minutos atrás, como administrador)
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'teste validade');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'teste validade');
         aut := (res->>'autorizacao_id')::uuid;
         execute 'reset role';
         update public.autorizacao set criado_em = now() - interval '6 minutes' where id = aut;
@@ -140,7 +140,7 @@ begin
 
         -- autorização pedida pelo gerente não pode ser usada pelo vendedor
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'pedida pelo gerente');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'pedida pelo gerente');
         aut2 := (res->>'autorizacao_id')::uuid;
         perform set_config('request.jwt.claims', json_build_object('sub', u_v1, 'role', 'authenticated')::text, true);
         begin
@@ -156,14 +156,14 @@ begin
         select count(*) into n from public.caixa_sessao;
         r := r || case when n = 1 then E'\nok     ' else E'\nFALHOU ' end || 'T14 vendedor vê a sessão (aberta/fechada)';
 
-        n := public.fechar_caixa(ses, 115, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
+        n := public.fechar_caixa(ses, 115, (public.autorizar_com_pin(ue_g1, '123456', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
         r := r || case when n = 1 and (select status from public.caixa_sessao where id = ses) = 'fechada'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T15 fechamento às cegas devolve só o nº da sessão';
 
         select count(*) into n from public.caixa_fechamento;
         r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T16 vendedor não vê esperado nem diferença';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'sangria', 'depois de fechado');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'sangria', 'depois de fechado');
         begin
             perform public.registrar_sangria(ses, 10, (res->>'autorizacao_id')::uuid);
             r := r || E'\nFALHOU T17 sangria com caixa fechado deveria falhar';
@@ -190,13 +190,13 @@ begin
             r := r || E'\nok     T19 reabrir exige PIN';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'reabrir_caixa', 'Esqueceu uma venda');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'reabrir_caixa', 'Esqueceu uma venda');
         perform public.reabrir_caixa(ses, (res->>'autorizacao_id')::uuid);
         r := r || case when (select status from public.caixa_sessao where id = ses) = 'aberta'
                          and (select reaberturas from public.caixa_sessao where id = ses) = 1
                        then E'\nok     ' else E'\nFALHOU ' end || 'T20 caixa reaberto com PIN (reaberturas = 1)';
 
-        perform public.fechar_caixa(ses, 120, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
+        perform public.fechar_caixa(ses, 120, (public.autorizar_com_pin(ue_g1, '123456', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
         execute 'reset role';
         select count(*), count(*) filter (where vigente and diferenca = 0) into n, v_num
           from public.caixa_fechamento where sessao_id = ses;
@@ -205,7 +205,7 @@ begin
                || 'T21 histórico: 2 fechamentos, o vigente sem diferença';
 
         ses2 := public.abrir_caixa(cx1, 0);
-        res := public.autorizar_com_pin(ue_g1, '1234', 'reabrir_caixa', 'teste');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'reabrir_caixa', 'teste');
         begin
             perform public.reabrir_caixa(ses, (res->>'autorizacao_id')::uuid);
             r := r || E'\nFALHOU T22 só a última sessão deveria poder reabrir';

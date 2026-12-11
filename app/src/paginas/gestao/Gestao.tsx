@@ -66,7 +66,7 @@ const iniciais = (nome: string) =>
     .join('')
 
 export default function Gestao() {
-  const { atual, sessao, vinculos, escolherEmpresa, sair } = useSessao()
+  const { atual, sessao, vinculos, escolherEmpresa, sair, modoLoja } = useSessao()
   const [tela, setTela] = useState<TelaGestao>('painel')
   const [menuAberto, setMenuAberto] = useState(false)
   if (!atual) return null
@@ -127,13 +127,13 @@ export default function Gestao() {
               </Avatar>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-sm font-medium">{atual.nome}</p>
-                <p className="truncate text-xs text-muted-foreground">{sessao?.user.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{modoLoja ? 'Gestão neste aparelho' : atual.eh_admin ? 'Admin master' : sessao?.user.email}</p>
               </div>
               <ChevronsUpDown className="size-4 text-muted-foreground" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-60">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Gerente · {atual.empresa_nome}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{atual.eh_admin ? 'Admin' : 'Gerente'} · {atual.empresa_nome}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {vinculos.length > 1 && (
               <DropdownMenuItem onClick={() => escolherEmpresa(null)}>
@@ -145,7 +145,7 @@ export default function Gestao() {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={sair}>
-              <LogOut /> Sair
+              <LogOut /> {modoLoja ? 'Trancar a Gestão' : 'Sair'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -29,6 +29,7 @@ export default function PinGerente({ cliente, empresaId, acao, motivo, titulo, o
       .select('id, nome')
       .eq('empresa_id', empresaId)
       .eq('perfil', 'gerente')
+      .eq('eh_admin', false)
       .eq('ativo', true)
       .order('nome')
       .then(({ data, error }) => {

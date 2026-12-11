@@ -1,6 +1,7 @@
 // Gestão › Equipe. Cadastra vendedora (o banco sorteia o código de 4 dígitos), gera código
 // para quem ainda não tem (ex.: o próprio gerente), ajusta o desconto e DESATIVA quem saiu
-// (código desativado não entra mais no caixa).
+// (código desativado não entra mais no caixa). Também cadastra GERENTE sem e-mail (nome + PIN de 6).
+// O admin master não aparece aqui.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { BadgePercent, KeyRound, Loader2, Mail, UserPlus, UserX, UserCheck, Users } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -23,6 +24,8 @@ export default function Equipe() {
   const [pessoas, setPessoas] = useState<Pessoa[]>([])
   const [nome, setNome] = useState('')
   const [desconto, setDesconto] = useState('10')
+  const [perfilNovo, setPerfilNovo] = useState<'vendedor' | 'gerente'>('vendedor')
+  const [pinNovo, setPinNovo] = useState('')
   const [erro, setErro] = useState('')
   const [codigoNovo, setCodigoNovo] = useState<{ nome: string; codigo: string } | null>(null)
   const [editando, setEditando] = useState<Pessoa | null>(null)
@@ -35,6 +38,7 @@ export default function Equipe() {
       .from('usuario_empresa')
       .select('id, nome, perfil, desconto_max_pct, codigo_vendedor, user_id, ativo')
       .eq('empresa_id', empresaId)
+      .eq('eh_admin', false)
       .order('ativo', { ascending: false })
       .order('nome')
     if (error) setErro(mensagemErro(error))
@@ -63,6 +67,15 @@ export default function Equipe() {
     const pct = Number(desconto.replace(',', '.'))
     executar(async () => {
       if (!nome.trim()) throw new Error('Informe o nome.')
+      if (perfilNovo === 'gerente') {
+        if (!/^\d{6}$/.test(pinNovo)) throw new Error('O PIN inicial do gerente tem 6 números.')
+        const { data, error } = await supabase.rpc('cadastrar_gerente', { p_empresa_id: empresaId, p_nome: nome.trim(), p_pin: pinNovo })
+        if (error) throw error
+        setCodigoNovo({ nome: nome.trim(), codigo: (data as { codigo: string }).codigo })
+        setNome('')
+        setPinNovo('')
+        return
+      }
       if (!(pct >= 0 && pct <= 100)) throw new Error('Desconto máximo entre 0 e 100%.')
       const { data, error } = await supabase.rpc('cadastrar_vendedor', { p_empresa_id: empresaId, p_nome: nome.trim(), p_desconto_max_pct: pct })
       if (error) throw error
@@ -142,19 +155,34 @@ export default function Equipe() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <UserPlus className="size-4 text-muted-foreground" /> Nova vendedora
+                <UserPlus className="size-4 text-muted-foreground" /> Nova pessoa
               </CardTitle>
-              <CardDescription>O sistema sorteia um código de 4 números para ela usar no caixa.</CardDescription>
+              <CardDescription>O sistema sorteia um código de 4 números para usar no caixa.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                {(['vendedor', 'gerente'] as const).map((pf) => (
+                  <Button key={pf} type="button" variant={perfilNovo === pf ? 'default' : 'outline'} onClick={() => setPerfilNovo(pf)}>
+                    {pf === 'vendedor' ? 'Vendedora' : 'Gerente'}
+                  </Button>
+                ))}
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="nome">Nome</Label>
                 <Input id="nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Ana Souza" />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="desc">Desconto máximo sem PIN (%)</Label>
-                <Input id="desc" inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} />
-              </div>
+              {perfilNovo === 'vendedor' ? (
+                <div className="space-y-2">
+                  <Label htmlFor="desc">Desconto máximo sem PIN (%)</Label>
+                  <Input id="desc" inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="pinnovo">PIN inicial (6 números)</Label>
+                  <Input id="pinnovo" type="password" inputMode="numeric" maxLength={6} value={pinNovo} onChange={(e) => setPinNovo(e.target.value.replace(/\D/g, ''))} />
+                  <p className="text-xs text-muted-foreground">Entra na Gestão dos aparelhos da loja com este PIN. Depois troca em Meu PIN.</p>
+                </div>
+              )}
               <Button type="submit" className="w-full" disabled={enviando}>
                 {enviando ? <Loader2 className="animate-spin" /> : <UserPlus />} Cadastrar e gerar código
               </Button>

@@ -1,16 +1,15 @@
-// Estado do COMPUTADOR DO CAIXA (terminal).
-// - O PC vira caixa quando o gerente o ativa: o app entra com login anônimo
-//   (cliente supabaseCaixa) e usa o convite gerado por preparar_terminal.
-// - meu_terminal() diz qual empresa/caixa, se o caixa está aberto e quem está operando.
+// Estado do LOGIN DA LOJA neste aparelho (etapa 5b).
+// 1. Alguém entra com o usuário da loja (ex.: shopbe) + senha  → cliente supabaseLoja.
+// 2. loja_estado(token) diz se ESTE aparelho está liberado (o token fica só aqui, em localStorage).
+//    Não liberado → um gerente libera com nome + PIN (liberar_aparelho devolve o token).
+// 3. Liberado → escolhe o ambiente: Gestão (gerente + PIN, tranca em 10 min) ou Caixa
+//    (se o aparelho estiver ligado a um caixa; vendedora pelo código).
+// useCaixa() continua servindo as telas do caixa (terminal = meu_terminal()).
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { supabase, supabaseCaixa } from './supabase'
+import type { Session } from '@supabase/supabase-js'
+import { emailDaLoja, hintErro, mensagemErro, supabaseLoja, usarClienteDaLoja } from './supabase'
 
-export type Operador = {
-  id: string
-  nome: string
-  perfil: 'gerente' | 'vendedor'
-  desconto_max_pct: number
-}
+export type Operador = { id: string; nome: string; perfil: 'gerente' | 'vendedor'; desconto_max_pct: number }
 
 export type Terminal = {
   terminal_id: string
@@ -23,68 +22,166 @@ export type Terminal = {
   operador: Operador | null
 }
 
+export type Pessoa = { id: string; nome: string }
+
+export type EstadoLoja = {
+  liberado: boolean
+  empresa_id: string
+  empresa_nome: string
+  aparelho_id?: string
+  aparelho_nome?: string
+  modo?: 'gestao' | 'caixa' | null
+  gestao_ate?: string | null
+  gerente?: Pessoa | null
+  caixa?: { caixa_id: string; caixa_nome: string } | null
+  travado: boolean
+  gerentes: Pessoa[]
+}
+
+type Resultado = { ok: boolean; mensagem?: string }
+
 type Contexto = {
   carregando: boolean
+  sessaoLoja: Session | null
+  estado: EstadoLoja | null
   terminal: Terminal | null
+  aviso: string
+  entrarNaLoja: (usuario: string, senha: string) => Promise<void>
+  sairDaLoja: (aviso?: string) => Promise<void>
+  liberar: (nome: string, gerenteId: string, pin: string) => Promise<Resultado>
+  entrarGestao: (gerenteId: string, pin: string) => Promise<Resultado>
+  entrarCaixa: () => Promise<void>
+  sairAmbiente: () => Promise<void>
+  manterGestao: () => Promise<boolean>
   recarregar: () => Promise<void>
-  ativarEsteComputador: (caixaId: string) => Promise<void>
 }
 
-const CaixaContexto = createContext<Contexto | null>(null)
-
-async function lerTerminal(): Promise<Terminal | null> {
-  const { data: s } = await supabaseCaixa.auth.getSession()
-  if (!s.session) return null
-  const { data, error } = await supabaseCaixa.rpc('meu_terminal')
-  if (error) throw error
-  return (data as Terminal | null) ?? null
-}
+const LojaContexto = createContext<Contexto | null>(null)
+const CHAVE_TOKEN = 'loja.aparelho'
 
 export function CaixaProvider({ children }: { children: ReactNode }) {
+  const [sessaoLoja, setSessaoLoja] = useState<Session | null>(null)
+  const [estado, setEstado] = useState<EstadoLoja | null>(null)
   const [terminal, setTerminal] = useState<Terminal | null>(null)
   const [carregando, setCarregando] = useState(true)
+  const [aviso, setAviso] = useState('')
 
-  const recarregar = useCallback(async () => {
-    try {
-      setTerminal(await lerTerminal())
-    } catch {
-      setTerminal(null)
-    }
+  const sairDaLoja = useCallback(async (msg = '') => {
+    usarClienteDaLoja(false)
+    setEstado(null)
+    setTerminal(null)
+    setAviso(msg)
+    await supabaseLoja.auth.signOut({ scope: 'local' })
+    setSessaoLoja(null)
   }, [])
 
+  const recarregar = useCallback(async () => {
+    const { data: s } = await supabaseLoja.auth.getSession()
+    setSessaoLoja(s.session)
+    if (!s.session) {
+      usarClienteDaLoja(false)
+      setEstado(null)
+      setTerminal(null)
+      return
+    }
+    const { data, error } = await supabaseLoja.rpc('loja_estado', { p_token: localStorage.getItem(CHAVE_TOKEN) ?? '' })
+    if (error) {
+      // sessão derrubada (senha da loja trocada, aparelho desligado) ou login que não é de loja
+      await sairDaLoja(
+        hintErro(error) === 'sessao_invalida' || /JWT|session/i.test(error.message)
+          ? 'A senha da loja mudou ou a sessão caiu. Entre de novo.'
+          : mensagemErro(error),
+      )
+      return
+    }
+    const e = data as unknown as EstadoLoja
+    setEstado(e)
+    usarClienteDaLoja(e.liberado && e.modo === 'gestao')
+    if (e.liberado && e.modo === 'caixa') {
+      const { data: t } = await supabaseLoja.rpc('meu_terminal')
+      setTerminal((t as Terminal | null) ?? null)
+    } else {
+      setTerminal(null)
+    }
+  }, [sairDaLoja])
+
   useEffect(() => {
-    recarregar().finally(() => setCarregando(false))
+    recarregar()
+      .catch(() => undefined)
+      .finally(() => setCarregando(false))
   }, [recarregar])
 
-  // Chamado pelo GERENTE logado, na tela Caixas, neste mesmo computador.
-  const ativarEsteComputador = useCallback(
-    async (caixaId: string) => {
-      // 1. gerente pede o convite (só gerente consegue)
-      const { data: token, error: e1 } = await supabase.rpc('preparar_terminal', { p_caixa_id: caixaId })
-      if (e1) throw e1
-      // 2. o computador entra com login anônimo (reaproveita se já tinha um)
-      const { data: s } = await supabaseCaixa.auth.getSession()
-      if (!s.session) {
-        const { error: e2 } = await supabaseCaixa.auth.signInAnonymously()
-        if (e2) throw e2
-      }
-      // 3. o computador usa o convite e vira o caixa
-      const { error: e3 } = await supabaseCaixa.rpc('ativar_terminal', { p_token: token as string })
-      if (e3) throw e3
+  const entrarNaLoja = useCallback(
+    async (usuario: string, senha: string) => {
+      setAviso('')
+      const { error } = await supabaseLoja.auth.signInWithPassword({ email: emailDaLoja(usuario), password: senha })
+      if (error) throw error
       await recarregar()
     },
     [recarregar],
   )
 
+  const liberar = useCallback(
+    async (nome: string, gerenteId: string, pin: string) => {
+      const { data, error } = await supabaseLoja.rpc('liberar_aparelho', { p_nome: nome, p_gerente_id: gerenteId, p_pin: pin })
+      if (error) throw error
+      const r = data as { ok: boolean; mensagem?: string; token?: string }
+      if (r.ok && r.token) {
+        localStorage.setItem(CHAVE_TOKEN, r.token)
+        await recarregar()
+      }
+      return r
+    },
+    [recarregar],
+  )
+
+  const entrarGestao = useCallback(
+    async (gerenteId: string, pin: string) => {
+      const { data, error } = await supabaseLoja.rpc('entrar_gestao', { p_gerente_id: gerenteId, p_pin: pin })
+      if (error) throw error
+      const r = data as Resultado
+      if (r.ok) await recarregar()
+      return r
+    },
+    [recarregar],
+  )
+
+  const entrarCaixa = useCallback(async () => {
+    const { error } = await supabaseLoja.rpc('entrar_caixa')
+    if (error) throw error
+    await recarregar()
+  }, [recarregar])
+
+  const sairAmbiente = useCallback(async () => {
+    usarClienteDaLoja(false)
+    await supabaseLoja.rpc('sair_ambiente')
+    await recarregar()
+  }, [recarregar])
+
+  const manterGestao = useCallback(async () => {
+    const { data } = await supabaseLoja.rpc('manter_gestao')
+    const ok = !!(data as { ok?: boolean } | null)?.ok
+    if (!ok) await recarregar()
+    return ok
+  }, [recarregar])
+
   return (
-    <CaixaContexto.Provider value={{ carregando, terminal, recarregar, ativarEsteComputador }}>
+    <LojaContexto.Provider
+      value={{ carregando, sessaoLoja, estado, terminal, aviso, entrarNaLoja, sairDaLoja, liberar, entrarGestao, entrarCaixa, sairAmbiente, manterGestao, recarregar }}
+    >
       {children}
-    </CaixaContexto.Provider>
+    </LojaContexto.Provider>
   )
 }
 
-export function useCaixa() {
-  const ctx = useContext(CaixaContexto)
-  if (!ctx) throw new Error('useCaixa fora do CaixaProvider')
+export function useLoja() {
+  const ctx = useContext(LojaContexto)
+  if (!ctx) throw new Error('useLoja fora do CaixaProvider')
   return ctx
+}
+
+// Telas do caixa: terminal atual e recarregar.
+export function useCaixa() {
+  const { terminal, recarregar } = useLoja()
+  return { terminal, recarregar }
 }

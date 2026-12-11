@@ -80,7 +80,7 @@ begin
         perform public.salvar_item_entrada(ent, sku_bm, 2, 40);
         perform public.finalizar_entrada(ent);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
 
         -- ---------------------------------------------------------------------
         -- Vendedor: cliente e abertura
@@ -136,7 +136,7 @@ begin
             r := r || case when v_hint = 'sem_saldo' then E'\nok     ' else E'\nFALHOU ' end || 'T07 sem saldo pede PIN';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'venda_sem_saldo', 'Peça na vitrine');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'venda_sem_saldo', 'Peça na vitrine');
         it4 := public.incluir_item(v1, ean_pm, 3, false, (res->>'autorizacao_id')::uuid);
         r := r || case when (select valor_bruto from public.venda where id = v1) = 700
                        then E'\nok     ' else E'\nFALHOU ' end || 'T08 com PIN o item sem saldo entra (bruto 700)';
@@ -156,7 +156,7 @@ begin
             r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T10 cancelar item pede PIN';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_item', 'Cliente desistiu');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_item', 'Cliente desistiu');
         perform public.cancelar_item(it4, (res->>'autorizacao_id')::uuid);
         r := r || case when (select valor_bruto from public.venda where id = v1) = 400
                          and (select status from public.venda_item where id = it4) = 'cancelado'
@@ -179,7 +179,7 @@ begin
                            then E'\nok     ' else E'\nFALHOU ' end || 'T13 12,5% passa do limite: pede PIN e não aplica';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'desconto_acima_limite', 'Cliente fiel');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'desconto_acima_limite', 'Cliente fiel');
         perform public.aplicar_desconto_venda(v1, 'valor', 30, (res->>'autorizacao_id')::uuid);
         r := r || case when (select total = 350 and desconto_autorizado_pct = 12.5 from public.venda where id = v1)
                        then E'\nok     ' else E'\nFALHOU ' end || 'T14 com PIN: total 350, teto aprovado 12,5%';
@@ -226,7 +226,7 @@ begin
         perform public.registrar_pagamento(v1, 'dinheiro', 200);
 
         begin
-            perform public.fechar_caixa(ses, 0, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
+            perform public.fechar_caixa(ses, 0, (public.autorizar_com_pin(ue_g1, '123456', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
             r := r || E'\nFALHOU T20 caixa não deveria fechar com venda em andamento';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
@@ -277,7 +277,7 @@ begin
         exception when others then
             r := r || E'\nok     T26 cancelar cupom com itens pede PIN';
         end;
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'Cliente desistiu');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'Cliente desistiu');
         perform public.cancelar_venda(v2, 'cliente desistiu', (res->>'autorizacao_id')::uuid);
 
         v4 := public.abrir_venda(ses);
@@ -289,7 +289,7 @@ begin
         -- Cancelar venda FINALIZADA (pelo número)
         -- ---------------------------------------------------------------------
         select id into v1 from public.venda where numero = 1;
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'Cobrança errada');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'Cobrança errada');
         begin
             perform public.cancelar_venda(v1, 'cobrança errada', (res->>'autorizacao_id')::uuid, null);
             r := r || E'\nFALHOU T28 cancelar finalizada sem caixa que devolve deveria falhar';
@@ -308,7 +308,7 @@ begin
         r := r || case when v_num = 100 and n = 150 then E'\nok     ' else E'\nFALHOU ' end
                || 'T30 devolveu 150 em dinheiro; esperado volta a 100 (' || v_num || ')';
 
-        n := public.fechar_caixa(ses, 100, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
+        n := public.fechar_caixa(ses, 100, (public.autorizar_com_pin(ue_g1, '123456', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
         execute 'reset role';
         select diferenca into v_num from public.caixa_fechamento where sessao_id = ses and vigente;
         execute 'set local role authenticated';

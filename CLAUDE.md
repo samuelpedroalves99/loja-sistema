@@ -58,7 +58,8 @@ Todas com `id`, `empresa_id`, auditoria.
 
 - `empresa` (codigo 001–999, sigla de 3 letras + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id **opcional**, codigo_vendedor 4 dígitos opcional — um dos dois obrigatório, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
 - `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
-- `terminal` (computador ativado como caixa: caixa_id, user_id anônimo, ativo, operador_id atual) — só gerente lê; `terminal_convite` (token de ativação, hash sha256, 10 min, uso único) — sem acesso do app
+- `terminal` (caixa ligado a um aparelho: caixa_id, aparelho_id, ativo, operador_id atual) — só gerente lê
+- `administrador` (admin master), `aparelho` (aparelhos liberados; token só como hash), `aparelho_sessao` (sessão do login da loja → aparelho, ambiente, gerente, validade da Gestão), `acesso_registro` (registro de acessos); `usuario_empresa.eh_admin`, `empresa.login_usuario`/`login_user_id`
 - `tamanho` (nome, ordem), `categoria` (nome, codigo), `categoria_tamanho` (grade), `cor` (nome, codigo), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
 - `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao_id, ativo)
 - `sku` (produto_id, cor_id, tamanho_id, codigo_sku, ean, ativo), `sku_codigo_barras`
@@ -91,17 +92,18 @@ Todas com `id`, `empresa_id`, auditoria.
 - **Vendedor:** abre caixa, vende, aplica desconto até o próprio limite, consulta estoque.
 - **Gerente:** tudo do vendedor + cadastro de produto, preço, entrada, balanço, usuários, relatórios.
 
-### Acesso: computador-caixa + código de vendedor (Etapas 3b e 3d)
-- **Gerente** entra com e-mail/senha (retaguarda e, se quiser, caixa).
-- **Computador do caixa (terminal):** o gerente ativa o PC uma vez como "Caixa 1" (`preparar_terminal` gera convite → o app entra com **login anônimo do Supabase** → `ativar_terminal(token)`). Esse login só serve para o PDV daquele caixa: vê estoque/preço, não vê custo nem cadastros. Gerente desativa com `desativar_terminal`. Ativar de novo o mesmo caixa desliga o PC antigo.
-- **Vendedor** não tem e-mail: o gerente cadastra (`cadastrar_vendedor`) e o banco sorteia um **código de 4 dígitos** (único na empresa, nunca muda). Gerente que vende gera código para si (`gerar_codigo_vendedor`, uma vez só).
-- **Sem senha de vendedor (3d):** no PC do caixa a vendedora digita só o código (`identificar_vendedor`) e confirma o nome num pop-up. O PC passa a operar em nome dela até outro código ser digitado ou o caixa fechar. Não há login de vendedora nem "trocar vendedor": o código é pedido no momento da ação (abrir caixa, começar venda).
-- `usuario_atual(empresa)` é o ponto único de identidade: no terminal devolve o **operador** (sem operador → hint `operador_obrigatorio`). Tudo fica em nome de quem está operando.
-- O terminal só opera **o próprio caixa** (`validar_caixa_do_terminal` em abrir/fechar caixa e abrir venda). **Pendência:** sangria, suprimento e reabertura feitas no terminal ainda não conferem o caixa (só importa com 2+ PCs).
-- Risco aceito: quem souber o código de uma colega pode vender em nome dela (afeta só a atribuição da venda, não dinheiro nem estoque).
-- **Área do gerente no PC do caixa:** o login do gerente (e-mail) fica guardado; para entrar basta o PIN (`conferir_meu_pin`: só o próprio gerente, mesmas regras de erro/bloqueio, não grava autorização). "Voltar ao caixa" só tranca a tela; "Sair" desloga de vez.
-- Login anônimo ligado no `loja-dev` (Authentication → Sign In / Providers → Allow anonymous sign-ins). Em produção, ligar também.
-- No app há **dois clientes Supabase** (`app/src/lib/supabase.ts`): `supabase` (pessoa, e-mail) e `supabaseCaixa` (computador, `storageKey: 'loja.caixa'`). Assim o gerente entra e sai no PC do caixa sem desligar o caixa.
+### Acesso: login da loja + aparelho liberado + PIN/código (Etapa 5b; substitui o login anônimo da 3b)
+- **Três tipos de login:** (1) **admin master** (Samuel, e-mail) — `tornar_admin(email)` só pelo SQL Editor; `admin_sincronizar()` cria para ele uma linha `eh_admin` de gerente em toda loja ativa; tudo que faz fica em nome "admin"; não aparece em Equipe nem na lista de gerentes do PIN; ninguém o altera pelas telas. (2) **login pessoal** por e-mail (gerente de casa; opcional). (3) **login da loja** (aba Loja: `shopbe` + senha).
+- **Login da loja:** por baixo é o usuário Auth `<usuario>@lojas.selling.app` (domínio técnico; ninguém digita). Criar: painel Supabase → Authentication → Add user (Auto Confirm) → `select definir_login_loja(<empresa>, 'shopbe');`. A senha só muda por `trocar_senha_loja(empresa, pin, nova)` (gerente com PIN; admin sem PIN; ≥8 com letras e números) — derruba **todas** as outras sessões da loja. Gatilho `protege_login_loja` em `auth.users` bloqueia troca por fora.
+- **Aparelho liberado:** o login da loja sozinho não vê nada (`usuario_atual` → hint `aparelho_nao_liberado`). Um gerente libera o aparelho com nome + PIN (`liberar_aparelho` devolve um token que fica só no `localStorage`; banco guarda o hash). `loja_estado(token)` liga a sessão ao aparelho. Gerente renomeia/desliga em Caixas e aparelhos (não desliga o aparelho em uso).
+- **Ambientes no aparelho:** **Gestão** = gerente escolhe o nome + **PIN de 6** (`entrar_gestao`); vale 10 min e renova com uso (`manter_gestao`); parada 10 min tranca (hint `gestao_trancada`). **Caixa** = só se o aparelho estiver ligado a um caixa (`vincular_caixa(caixa, aparelho)`; `terminal.aparelho_id`), `entrar_caixa`; vendedora pelo **código de 4** (`identificar_vendedor`). `sair_ambiente` volta à escolha.
+- **Travas:** `acesso_registro` grava conexões, liberações, entradas, códigos e PINs (certos e errados) — gerente lê. **10 erros em 15 min** travam a sessão/aparelho por 15 min mesmo com PIN certo. Alerta de erros nas últimas 24 h na tela.
+- **Vendedor** não tem e-mail: `cadastrar_vendedor` sorteia **código de 4 dígitos** (único, nunca muda). **Gerente sem e-mail:** `cadastrar_gerente(empresa, nome, pin6)` (também ganha código). Gerente que vende gera código (`gerar_codigo_vendedor`).
+- `usuario_atual(empresa)` é o ponto único de identidade: aparelho em Caixa → **operador** (sem operador → `operador_obrigatorio`); em Gestão → gerente do PIN; sem ambiente → `ambiente_obrigatorio`.
+- O terminal só opera **o próprio caixa** (`validar_caixa_do_terminal`). **Pendência:** sangria, suprimento e reabertura no terminal ainda não conferem o caixa (só importa com 2+ PCs).
+- Risco aceito: quem souber o código de uma colega pode vender em nome dela (afeta só a atribuição da venda).
+- No app: `supabasePessoa` (e-mail) e `supabaseLoja` (= `supabaseCaixa`, `storageKey: 'loja.caixa'`). `supabase` é um proxy que aponta para a loja quando a Gestão está aberta num aparelho (`usarClienteDaLoja`), para as telas da Gestão servirem aos dois casos. Estado da loja em `lib/caixa.tsx` (`useLoja`); telas em `paginas/loja/`.
+- Login anônimo **não é mais usado** (pode ser desligado no painel; `preparar_terminal`/`ativar_terminal` removidas).
 
 ### Autorização do gerente (PIN)
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
@@ -110,7 +112,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos** (parâmetros da empresa: 3–10 erros, 5–120 min).
-- PIN de **4 a 6 dígitos** numéricos. O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin(empresa, novo, atual)`). **Trocar exige o PIN atual** (errar conta erro e bloqueia, devolve `ok=false`); novo ≠ atual; o 1º cadastro não pede o atual. `tenho_pin(empresa)` diz à tela se pede o atual.
+- PIN de **6 dígitos** numéricos (PINs antigos de 4 seguem valendo até trocar). O gerente cadastra/troca o próprio PIN logado (`definir_meu_pin(empresa, novo, atual)`). **Trocar exige o PIN atual** (errar conta erro e bloqueia, devolve `ok=false`); novo ≠ atual; o 1º cadastro não pede o atual. `tenho_pin(empresa)` diz à tela se pede o atual.
 - O gerente **pode autorizar a própria ação** (solicitante = gerente), sempre com PIN e motivo.
 - PIN errado não dá erro (raise) na função: devolve `ok=false`, senão o rollback apagaria a contagem de erros.
 - Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (parâmetro da empresa, 1–30 min). Depois de consumida não serve de novo.
@@ -230,9 +232,11 @@ npm run lint         # verificador de código
 - [x] Etapa 5a — visual novo e Gestão (sem migration). Login Selling; gerente entra na **Gestão**: menu lateral (Painel, Produtos e preços, Entrada de mercadoria, Equipe, Caixas e aparelhos, Meu PIN) e **painel interativo** (Hoje/7 dias/Mês/Ano/Datas; 6 indicadores com variação vs período anterior; gráfico por dia ou por mês com linha do período anterior e rótulos de valor; roscas por canal e pagamento; categorias; top 10; vendedoras; pendências e estoque baixo ajustável). Testado pelo Samuel: aprovado ("ficou linda a coloração").
 
 - [x] Etapa 5a+ — todas as telas da Gestão no visual novo (Equipe com desconto/desativar/reativar, Caixas, Meu PIN, Produtos, detalhe com grade, Categorias/Cores, Entradas, Etiquetas; confirmações em janela, sem `confirm()`/`prompt()`). Telas em `app/src/paginas/gestao/` (peças comuns em `comum.tsx`); `paginas/gerente/` foi removida. **Erros do banco nunca aparecem crus:** `mensagemErro` traduz regras pelo nome (`REGRAS` em `lib/supabase.ts`) e códigos Postgres (23505, 23503, 23514, 23502, 42501). Migration `20261211181357_troca_pin_e_proprio_acesso.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `etapa_5a_pin_acesso.sql`: 15/15 (267 no total). Testado pelo Samuel: ok.
+- [x] Etapa 5b — admin master, login da loja, aparelhos liberados, Gestão com PIN de 6 (tranca em 10 min), caixa ligado a aparelho, registro de acessos e trava de 10 erros, troca da senha da loja derruba todos, gerente sem e-mail. Migration `20261211183051_login_loja_aparelhos.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste novo `etapa_5b_login_loja.sql`: 34/34; `etapa_3b` reescrito para o login da loja; PINs dos testes com 6 dígitos (301 no total). Shop Be: login `shopbe`, Samuel admin, gerente e vendedora de teste. Testado pelo Samuel: ok. **Próximo: documento do fluxo de acesso** (pedido do Samuel) e 5d+5e.
 
 ### Redesenho em andamento (decidido em 2026-12-11)
-- **5b Admin master + login da loja e segurança:** o e-mail do Samuel vira **admin master** (entra em todas as lojas e vê parâmetros); a Shop Be ganha **outro gerente** (login da loja + PIN) e uma **vendedora de teste**, para validar cada nível da hierarquia. login da loja (ex.: `shopbe` + senha) → escolher **Gestão** (PIN de 6 dígitos) ou **Caixa** (código da vendedora). Só funciona em **aparelho liberado** pelo gerente com PIN; lista de aparelhos com desligar; registro de acessos e alerta de tentativas; trava contra chute de código; Gestão tranca após 10 min parada; trocar a senha da loja desconecta todos. Login pessoal por e-mail do gerente continua (acesso de casa).
+- [x] **5b feita** (ver Status).
+- ~~5b Admin master + login da loja e segurança:~~ o e-mail do Samuel vira **admin master** (entra em todas as lojas e vê parâmetros); a Shop Be ganha **outro gerente** (login da loja + PIN) e uma **vendedora de teste**, para validar cada nível da hierarquia. login da loja (ex.: `shopbe` + senha) → escolher **Gestão** (PIN de 6 dígitos) ou **Caixa** (código da vendedora). Só funciona em **aparelho liberado** pelo gerente com PIN; lista de aparelhos com desligar; registro de acessos e alerta de tentativas; trava contra chute de código; Gestão tranca após 10 min parada; trocar a senha da loja desconecta todos. Login pessoal por e-mail do gerente continua (acesso de casa).
 - **5c Vendedora cadastra** produto, cores/tamanhos e entrada (sem ver custo); **preço e custo só gerente** (sem preço = pendência).
 - **5d Venda única:** acaba a venda em espera; sem peça, Esc/Sair descarta; com peça, só finaliza ou cancela o cupom (PIN).
 - **5e Caixa no visual novo** (venda, pagamento, troca, histórico, abrir/fechar) — feita **junto com a 5d**, logo depois da 5b (pedido do Samuel: caixa moderno e claro).
@@ -248,7 +252,7 @@ npm run lint         # verificador de código
 
 ### Advisor do Supabase
 - Avisos de segurança "SECURITY DEFINER executável por authenticated" são **esperados**: são as RPCs do app e validam empresa/perfil por dentro.
-- "auth_allow_anonymous_sign_ins" (um por política) também é **esperado**: o computador do caixa usa login anônimo e as políticas só lhe mostram a própria loja (`empresas_do_usuario`); `eh_gerente` é sempre falso para ele.
+- "auth_allow_anonymous_sign_ins" (um por política): aviso de configuração; o app **não usa mais** login anônimo (5b). Desligar no painel some com eles.
 - "auth_leaked_password_protection": opção do painel (recusar senhas vazadas) — avaliar ao ir para produção.
 
 ### Testes

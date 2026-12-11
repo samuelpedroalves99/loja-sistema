@@ -1,24 +1,26 @@
 // Decide qual tela mostrar.
-// - Computador ativado como caixa → tela do caixa (vendedor entra com código e senha).
-//   "Área do gerente": o login do gerente fica guardado neste PC; para entrar basta o PIN
-//   (se ainda não há login, entra com e-mail e senha uma vez). "Voltar ao caixa" só tranca a área.
-// - Computador comum → login por e-mail → escolher loja → início.
-import { useState } from 'react'
+// 1. Login da LOJA neste aparelho (cliente supabaseLoja):
+//    não liberado → Liberar aparelho (gerente + PIN)
+//    liberado, sem ambiente → Escolher Gestão ou Caixa
+//    Gestão → layout da Gestão (gerente do PIN; tranca em 10 min)
+//    Caixa → tela do caixa (vendedora pelo código)
+// 2. Login PESSOAL por e-mail (admin / gerente de casa) → escolher loja → início.
+// 3. Ninguém → tela de entrada (Loja ou E-mail).
 import { Loader2 } from 'lucide-react'
 import { configuracaoFaltando } from './lib/supabase'
 import { useSessao } from './lib/sessao'
-import { useCaixa } from './lib/caixa'
+import { useLoja } from './lib/caixa'
 import Login from './paginas/Login'
 import EscolherEmpresa from './paginas/EscolherEmpresa'
 import Inicio from './paginas/Inicio'
 import TelaCaixa from './paginas/caixa/TelaCaixa'
-import DestravarGerente from './paginas/caixa/DestravarGerente'
+import LiberarAparelho from './paginas/loja/LiberarAparelho'
+import EscolherAmbiente from './paginas/loja/EscolherAmbiente'
+import GestaoNaLoja from './paginas/loja/GestaoNaLoja'
 
 export default function App() {
   const { carregando, sessao, atual } = useSessao()
-  const caixa = useCaixa()
-  const [areaGerente, setAreaGerente] = useState(false)
-  const [destravado, setDestravado] = useState(false)
+  const loja = useLoja()
 
   if (configuracaoFaltando) {
     return (
@@ -33,61 +35,33 @@ export default function App() {
       </main>
     )
   }
-  if (carregando || caixa.carregando)
+  if (carregando || loja.carregando)
     return (
       <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">
         <Loader2 className="size-5 animate-spin" />
       </main>
     )
 
-  if (caixa.terminal && !areaGerente) {
-    return (
-      <div className="legado">
-        <TelaCaixa
-          onAreaGerente={() => {
-            setDestravado(!sessao) // sem login guardado: o próprio login por e-mail é a conferência
-            setAreaGerente(true)
-          }}
-        />
-      </div>
-    )
+  // 1. login da loja neste aparelho
+  if (loja.sessaoLoja && loja.estado) {
+    if (!loja.estado.liberado) return <LiberarAparelho />
+    if (loja.estado.modo === 'gestao') return <GestaoNaLoja />
+    if (loja.estado.modo === 'caixa' && loja.terminal)
+      return (
+        <div className="legado">
+          <TelaCaixa onAreaGerente={loja.sairAmbiente} />
+        </div>
+      )
+    return <EscolherAmbiente />
   }
 
-  const telaPessoa = !sessao ? (
-    <Login />
-  ) : !atual ? (
-    <div className="legado">
-      <EscolherEmpresa />
-    </div>
-  ) : (
-    <Inicio />
-  )
-  if (!caixa.terminal) return telaPessoa
-
-  // Área do gerente aberta no computador do caixa.
-  const trancar = async () => {
-    setAreaGerente(false)
-    setDestravado(false)
-    await caixa.recarregar()
-  }
-  if (sessao && !destravado) {
+  // 2. login pessoal
+  if (!sessao) return <Login />
+  if (!atual)
     return (
       <div className="legado">
-        <DestravarGerente empresaId={caixa.terminal.empresa_id} onDestravado={() => setDestravado(true)} onCancelar={trancar} />
+        <EscolherEmpresa />
       </div>
     )
-  }
-  return (
-    <>
-      <div className="flex items-center justify-between gap-3 bg-[#3d3630] px-4 py-2 text-sm text-white">
-        <span>
-          Computador do {caixa.terminal.caixa_nome} · área do gerente
-        </span>
-        <button className="font-medium underline-offset-4 hover:underline" onClick={trancar}>
-          Voltar ao caixa
-        </button>
-      </div>
-      {telaPessoa}
-    </>
-  )
+  return <Inicio />
 }

@@ -59,7 +59,7 @@ begin
         perform public.salvar_item_entrada(ent, (select id from public.sku where produto_id = prod), 5, 40);
         perform public.finalizar_entrada(ent);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
         ses := public.abrir_caixa(cx1, 100);
 
         -- Venda 1 (gerente): 2 peças, desconto 20, dinheiro 200 → troco 20
@@ -74,7 +74,7 @@ begin
         perform public.incluir_item(v3, ean_pm, 1);
         perform public.registrar_pagamento(v3, 'pix', 100);
         perform public.finalizar_venda(v3);
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'Cliente desistiu');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'Cliente desistiu');
         perform public.cancelar_venda(v3, 'Cliente desistiu', (res->>'autorizacao_id')::uuid, ses);
 
         -- Venda 2 (vendedora): instagram, pix

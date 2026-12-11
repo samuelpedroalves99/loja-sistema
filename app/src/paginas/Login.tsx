@@ -1,15 +1,21 @@
-// Tela de entrada (visual Selling): e-mail e senha. Também cria o login de quem ainda não tem
-// (o gerente depois vincula a pessoa à loja pelo e-mail).
-// Na etapa 5b entra o login da loja (usuário da loja + escolha Gestão/Caixa).
+// Tela de entrada (visual Selling).
+// - LOJA (padrão): usuário da loja (ex.: shopbe) + senha. Usado nos aparelhos da loja.
+// - E-MAIL: admin e gerente pessoal (acesso de casa). Também cria login pessoal.
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, BarChart3, Loader2, ScanLine, ShieldCheck, Store } from 'lucide-react'
+import { ArrowRight, Loader2, Mail, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { mensagemErro, supabase } from '@/lib/supabase'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import TelaMarca from '@/componentes/TelaMarca'
+import { useLoja } from '@/lib/caixa'
+import { mensagemErro, supabasePessoa } from '@/lib/supabase'
 
 export default function Login() {
+  const loja = useLoja()
+  const [tipo, setTipo] = useState<'loja' | 'email'>('loja')
   const [modo, setModo] = useState<'entrar' | 'criar'>('entrar')
+  const [usuario, setUsuario] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -22,11 +28,18 @@ export default function Login() {
     setAviso('')
     setEnviando(true)
     try {
-      if (modo === 'entrar') {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha })
+      // login da loja digitado na aba E-mail: entra como loja mesmo
+      const emailLoja = email.trim().toLowerCase().match(/^([a-z0-9]{3,20})@lojas\.selling\.app$/)
+      if (tipo === 'email' && emailLoja) {
+        await loja.entrarNaLoja(emailLoja[1], senha)
+      } else if (tipo === 'loja') {
+        if (!/^[a-z0-9]{3,20}$/i.test(usuario.trim())) throw new Error('Digite o usuário da loja (só letras e números).')
+        await loja.entrarNaLoja(usuario, senha)
+      } else if (modo === 'entrar') {
+        const { error } = await supabasePessoa.auth.signInWithPassword({ email: email.trim(), password: senha })
         if (error) throw error
       } else {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: senha })
+        const { data, error } = await supabasePessoa.auth.signUp({ email: email.trim(), password: senha })
         if (error) throw error
         if (!data.session) {
           setAviso('Login criado. Abra o e-mail que enviamos e clique no link para confirmar. Depois é só entrar.')
@@ -40,78 +53,81 @@ export default function Login() {
     }
   }
 
+  const avisoLoja = loja.aviso
+
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      {/* lado da marca */}
-      <aside className="relative hidden overflow-hidden bg-[#efe6d8] lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-[#e3d3bb]/70 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 size-[28rem] rounded-full bg-white/60 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Store className="size-5" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">Selling</span>
+    <TelaMarca>
+      <form onSubmit={enviar} className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">{modo === 'criar' && tipo === 'email' ? 'Criar meu login' : 'Entrar'}</h1>
+          <p className="text-sm text-muted-foreground">
+            {tipo === 'loja' ? 'Use o usuário e a senha da loja.' : modo === 'entrar' ? 'Acesso pessoal por e-mail (admin e gerente de casa).' : 'Depois o gerente vincula você à loja.'}
+          </p>
         </div>
-        <div className="relative max-w-md space-y-6">
-          <h2 className="text-4xl leading-tight font-semibold tracking-tight text-[#3d3630]">A loja inteira num lugar só.</h2>
-          <p className="text-[#6b5f52]">Caixa rápido no balcão, estoque sempre certo e os números da loja na palma da mão.</p>
-          <ul className="space-y-3 text-sm text-[#4f463c]">
-            <li className="flex items-center gap-3">
-              <ScanLine className="size-4 text-primary" /> Venda, troca e crédito em poucos toques
-            </li>
-            <li className="flex items-center gap-3">
-              <BarChart3 className="size-4 text-primary" /> Resultados por dia, mês e ano
-            </li>
-            <li className="flex items-center gap-3">
-              <ShieldCheck className="size-4 text-primary" /> Cada ação com dono e autorização
-            </li>
-          </ul>
-        </div>
-        <p className="relative text-xs text-[#8a7d6e]">© Selling</p>
-      </aside>
 
-      {/* formulário */}
-      <main className="flex items-center justify-center bg-background p-6">
-        <form onSubmit={enviar} className="w-full max-w-sm space-y-6">
-          <div className="flex items-center gap-2 lg:hidden">
-            <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Store className="size-5" />
+        <Tabs
+          value={tipo}
+          onValueChange={(v) => {
+            setTipo(v as 'loja' | 'email')
+            setErro('')
+            setModo('entrar')
+          }}
+        >
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="loja">
+              <Store /> Loja
+            </TabsTrigger>
+            <TabsTrigger value="email">
+              <Mail /> E-mail
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <div className="space-y-4">
+          {tipo === 'loja' ? (
+            <div className="space-y-2">
+              <Label htmlFor="usuario">Usuário da loja</Label>
+              <Input
+                id="usuario"
+                autoComplete="username"
+                autoCapitalize="none"
+                placeholder="ex.: shopbe"
+                required
+                className="h-11"
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value.replace(/\s/g, ''))}
+              />
             </div>
-            <span className="font-semibold">Selling</span>
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">{modo === 'entrar' ? 'Entrar' : 'Criar meu login'}</h1>
-            <p className="text-sm text-muted-foreground">{modo === 'entrar' ? 'Use o e-mail e a senha do seu acesso.' : 'Depois o gerente vincula você à loja.'}</p>
-          </div>
-
-          <div className="space-y-4">
+          ) : (
             <div className="space-y-2">
               <Label htmlFor="email">E-mail</Label>
               <Input id="email" type="email" autoComplete="email" required className="h-11" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="senha">Senha</Label>
-              <Input
-                id="senha"
-                type="password"
-                autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
-                minLength={6}
-                required
-                className="h-11"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-              />
-            </div>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="senha">Senha</Label>
+            <Input
+              id="senha"
+              type="password"
+              autoComplete={modo === 'criar' ? 'new-password' : 'current-password'}
+              minLength={6}
+              required
+              className="h-11"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+            />
           </div>
+        </div>
 
-          {erro && <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{erro}</p>}
-          {aviso && <p className="rounded-lg border bg-secondary px-3 py-2 text-sm">{aviso}</p>}
+        {(erro || avisoLoja) && <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{erro || avisoLoja}</p>}
+        {aviso && <p className="rounded-lg border bg-secondary px-3 py-2 text-sm">{aviso}</p>}
 
-          <Button type="submit" className="h-11 w-full text-[15px]" disabled={enviando}>
-            {enviando ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-            {modo === 'entrar' ? 'Entrar' : 'Criar login'}
-          </Button>
+        <Button type="submit" className="h-11 w-full text-[15px]" disabled={enviando}>
+          {enviando ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+          {modo === 'criar' && tipo === 'email' ? 'Criar login' : 'Entrar'}
+        </Button>
 
+        {tipo === 'email' && (
           <p className="text-center text-sm text-muted-foreground">
             {modo === 'entrar' ? 'Ainda não tem login?' : 'Já tem login?'}{' '}
             <button
@@ -125,8 +141,8 @@ export default function Login() {
               {modo === 'entrar' ? 'Criar agora' : 'Entrar'}
             </button>
           </p>
-        </form>
-      </main>
-    </div>
+        )}
+      </form>
+    </TelaMarca>
   )
 }

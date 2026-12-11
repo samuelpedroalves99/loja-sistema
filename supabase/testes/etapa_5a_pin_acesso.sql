@@ -34,38 +34,38 @@ begin
         -- --- PIN ---------------------------------------------------------------
         r := r || case when not public.tenho_pin(emp_a) then E'\nok     ' else E'\nFALHOU ' end || 'T01 sem PIN ainda';
 
-        res := public.definir_meu_pin(emp_a, '1234');
+        res := public.definir_meu_pin(emp_a, '123456');
         r := r || case when (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T02 primeiro PIN sem pedir o atual';
         r := r || case when public.tenho_pin(emp_a) then E'\nok     ' else E'\nFALHOU ' end || 'T03 tenho_pin = sim';
 
-        res := public.definir_meu_pin(emp_a, '5678');
+        res := public.definir_meu_pin(emp_a, '567890');
         r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T04 trocar sem o atual é recusado';
 
-        res := public.definir_meu_pin(emp_a, '5678', '0000');
+        res := public.definir_meu_pin(emp_a, '567890', '000000');
         r := r || case when not (res->>'ok')::boolean and res->>'mensagem' like 'PIN atual incorreto. Restam%'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T05 atual errado recusado e conta erro (' || (res->>'mensagem') || ')';
 
         begin
-            perform public.definir_meu_pin(emp_a, '1234', '1234');
+            perform public.definir_meu_pin(emp_a, '123456', '123456');
             r := r || E'\nFALHOU T06 novo PIN igual ao atual deveria ser recusado';
         exception when others then
             r := r || E'\nok     T06 novo PIN igual ao atual recusado';
         end;
 
-        res := public.definir_meu_pin(emp_a, '5678', '1234');
+        res := public.definir_meu_pin(emp_a, '567890', '123456');
         r := r || case when (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T07 troca com o atual certo';
 
-        res := public.conferir_meu_pin(emp_a, '5678');
+        res := public.conferir_meu_pin(emp_a, '567890');
         r := r || case when (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T08 PIN novo vale';
-        res := public.conferir_meu_pin(emp_a, '1234');
+        res := public.conferir_meu_pin(emp_a, '123456');
         r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T09 PIN antigo não vale mais';
 
         -- erra até bloquear (padrão 5): já há 1 erro do T09
         for n in 1..4 loop
-            res := public.definir_meu_pin(emp_a, '9999', '0000');
+            res := public.definir_meu_pin(emp_a, '999999', '000000');
         end loop;
         r := r || case when res->>'mensagem' like '%bloqueado%' then E'\nok     ' else E'\nFALHOU ' end || 'T10 errar o atual bloqueia (' || (res->>'mensagem') || ')';
-        res := public.definir_meu_pin(emp_a, '9999', '5678');
+        res := public.definir_meu_pin(emp_a, '999999', '567890');
         r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T11 bloqueado: nem o atual certo troca';
 
         -- --- próprio acesso ----------------------------------------------------

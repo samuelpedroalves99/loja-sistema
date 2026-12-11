@@ -77,7 +77,7 @@ begin
         perform public.salvar_item_entrada(ent, sku_bm, 2, 40);
         perform public.finalizar_entrada(ent);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
-        perform public.definir_meu_pin(emp_a, '1234');
+        perform public.definir_meu_pin(emp_a, '123456');
 
         -- ---------------------------------------------------------------------
         -- Parâmetros
@@ -128,7 +128,7 @@ begin
             r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T05 troca exige PIN';
         end;
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'troca', 'Tamanho errado');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'troca', 'Tamanho errado');
         aut := (res->>'autorizacao_id')::uuid;
         begin
             perform public.registrar_devolucao(v1, jsonb_build_array(jsonb_build_object('venda_item_id', it_pm, 'quantidade', 1)),
@@ -166,7 +166,7 @@ begin
         select saldo into v_num from public.vale_saldo where telefone = '11999990000';
         r := r || case when v_num = 180 then E'\nok     ' else E'\nFALHOU ' end || 'T11 vendedor acha o crédito pelo telefone (180)';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'troca', 'de novo');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'troca', 'de novo');
         begin
             perform public.registrar_devolucao(v1, jsonb_build_array(jsonb_build_object('venda_item_id', it_pm, 'quantidade', 2)),
                                                'de novo', (res->>'autorizacao_id')::uuid);
@@ -200,12 +200,12 @@ begin
         r := r || case when (select saldo from public.vale_saldo where vale_id = vale) = 0
                        then E'\nok     ' else E'\nFALHOU ' end || 'T15 crédito 80 + dinheiro 20 → saldo zerado';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'Lançada errado');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'Lançada errado');
         perform public.cancelar_venda(v3, 'lançada errado', (res->>'autorizacao_id')::uuid, ses);
         r := r || case when (select saldo from public.vale_saldo where vale_id = vale) = 80
                        then E'\nok     ' else E'\nFALHOU ' end || 'T16 cancelar a venda devolve o crédito usado (saldo 80)';
 
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'teste');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'teste');
         begin
             perform public.cancelar_venda(v1, 'teste', (res->>'autorizacao_id')::uuid, ses);
             r := r || E'\nFALHOU T17 venda com troca não deveria ser cancelada';
@@ -225,7 +225,7 @@ begin
         exception when others then
             r := r || E'\nok     T18 crédito vencido não é aceito';
         end;
-        res := public.autorizar_com_pin(ue_g1, '1234', 'cancelar_venda', 'limpeza');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_venda', 'limpeza');
         perform public.cancelar_venda(v4, 'limpeza', (res->>'autorizacao_id')::uuid);
 
         -- ---------------------------------------------------------------------
@@ -234,7 +234,7 @@ begin
         execute 'reset role';
         update public.venda set finalizada_em = now() - interval '40 days' where id = v1;
         execute 'set local role authenticated';
-        res := public.autorizar_com_pin(ue_g1, '1234', 'troca', 'Cliente viajou');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'troca', 'Cliente viajou');
         aut := (res->>'autorizacao_id')::uuid;
         begin
             perform public.registrar_devolucao(v1, jsonb_build_array(jsonb_build_object('venda_item_id', it_pm, 'quantidade', 1)),
@@ -260,7 +260,7 @@ begin
         it_pm := public.incluir_item(v4, '010001-01-M');
         perform public.registrar_pagamento(v4, 'dinheiro', 100);
         perform public.finalizar_venda(v4);
-        res := public.autorizar_com_pin(ue_g1, '1234', 'devolucao', 'Defeito');
+        res := public.autorizar_com_pin(ue_g1, '123456', 'devolucao', 'Defeito');
         res := public.registrar_devolucao(v4, jsonb_build_array(jsonb_build_object('venda_item_id', it_pm, 'quantidade', 1)),
                                           'Defeito', (res->>'autorizacao_id')::uuid, null, 'Bia', '21988887777', 'dinheiro', ses);
         execute 'reset role';

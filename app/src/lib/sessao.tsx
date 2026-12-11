@@ -5,7 +5,7 @@
 // - A empresa escolhida fica guardada no navegador para não perguntar toda vez.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase } from './supabase'
+import { supabasePessoa as supabase } from './supabase'
 
 export type Vinculo = {
   id: string               // usuario_empresa.id
@@ -14,9 +14,11 @@ export type Vinculo = {
   nome: string             // nome do usuário nesta empresa
   perfil: 'gerente' | 'vendedor'
   desconto_max_pct: number
+  eh_admin?: boolean
 }
 
 type Contexto = {
+  modoLoja?: boolean       // Gestão aberta num aparelho da loja (login da loja + PIN)
   carregando: boolean
   sessao: Session | null
   vinculos: Vinculo[]
@@ -26,7 +28,7 @@ type Contexto = {
   sair: () => Promise<void>
 }
 
-const SessaoContexto = createContext<Contexto | null>(null)
+export const SessaoContexto = createContext<Contexto | null>(null)
 const CHAVE_EMPRESA = 'loja.empresa_id'
 
 export function SessaoProvider({ children }: { children: ReactNode }) {
@@ -40,9 +42,20 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       setVinculos([])
       return
     }
+    // login da loja não é login de pessoa: desfaz (a loja entra pela aba Loja)
+    if (s.user.email?.endsWith('@lojas.selling.app')) {
+      setVinculos([])
+      await supabase.auth.signOut({ scope: 'local' })
+      return
+    }
+    // admin master: garante a linha dele em todas as lojas antes de listar
+    await supabase.rpc('admin_sincronizar').then(
+      () => undefined,
+      () => undefined,
+    )
     const { data, error } = await supabase
       .from('usuario_empresa')
-      .select('id, empresa_id, nome, perfil, desconto_max_pct, empresa!inner(nome, ativo)')
+      .select('id, empresa_id, nome, perfil, desconto_max_pct, eh_admin, empresa!inner(nome, ativo)')
       .eq('user_id', s.user.id)
       .eq('ativo', true)
       .eq('empresa.ativo', true)
@@ -56,6 +69,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
         nome: v.nome,
         perfil: v.perfil as Vinculo['perfil'],
         desconto_max_pct: Number(v.desconto_max_pct),
+        eh_admin: v.eh_admin,
       })),
     )
   }, [])

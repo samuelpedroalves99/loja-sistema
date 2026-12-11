@@ -1,47 +1,85 @@
-// Gestão › Caixas e aparelhos. Cria caixa, transforma ESTE computador no caixa
-// (login de computador, sem e-mail) e desliga o computador de um caixa.
-// Na etapa 5b esta tela passa a listar os aparelhos liberados da loja.
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Laptop, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Plus, Power } from 'lucide-react'
+// Gestão › Caixas e aparelhos (etapa 5b).
+// - Aparelhos liberados com o login da loja: renomear, desligar, ver último uso.
+// - Caixas: criar e ligar a um aparelho (o aparelho passa a mostrar a opção Caixa).
+// - Registro de acessos: entradas e tentativas erradas (destacadas).
+// - Senha da loja: trocar com o PIN; desconecta todos os outros aparelhos.
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { AlertTriangle, KeyRound, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Pencil, Plus, Power, ScanLine, ShieldCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useCaixa } from '@/lib/caixa'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useLoja } from '@/lib/caixa'
 import { useSessao } from '@/lib/sessao'
 import { mensagemErro, supabase } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
 import { Mensagem, Pagina, useConfirmar } from './comum'
 
 type Caixa = { id: string; nome: string; ativo: boolean; local_id: string }
-type Terminal = { caixa_id: string; criado_em: string }
+type Terminal = { caixa_id: string; aparelho_id: string | null }
 type Local = { id: string; nome: string }
+type Aparelho = { id: string; nome: string; ativo: boolean; ultimo_uso: string | null; criado_em: string; desligado_em: string | null }
+type Acesso = { id: string; tipo: string; ok: boolean; detalhe: string | null; criado_em: string; aparelho_id: string | null; usuario_id: string | null }
+
+const TIPOS: Record<string, string> = {
+  conectou: 'Entrou com o login da loja',
+  liberar_aparelho: 'Liberou aparelho',
+  gestao: 'Entrou na Gestão',
+  caixa: 'Entrou no Caixa',
+  codigo_vendedor: 'Código de vendedora',
+  desligar_aparelho: 'Desligou aparelho',
+  senha_loja: 'Trocou a senha da loja',
+  sessao_trancada: 'Gestão trancou',
+}
+
+const quando = (d: string | null) => (d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—')
 
 export default function Caixas() {
-  const { atual } = useSessao()
-  const { terminal: esteComputador, ativarEsteComputador } = useCaixa()
+  const { atual, modoLoja } = useSessao()
+  const { estado: estadoLoja } = useLoja()
+  const esteAparelho = modoLoja ? estadoLoja?.aparelho_id : undefined
   const empresaId = atual!.empresa_id
   const [caixas, setCaixas] = useState<Caixa[]>([])
   const [terminais, setTerminais] = useState<Terminal[]>([])
   const [locais, setLocais] = useState<Local[]>([])
+  const [aparelhos, setAparelhos] = useState<Aparelho[]>([])
+  const [acessos, setAcessos] = useState<Acesso[]>([])
+  const [pessoas, setPessoas] = useState<Record<string, string>>({})
   const [nome, setNome] = useState('')
   const [localId, setLocalId] = useState('')
   const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [renomear, setRenomear] = useState<Aparelho | null>(null)
+  const [novoNome, setNovoNome] = useState('')
+  const [senhaAberta, setSenhaAberta] = useState(false)
+  const [pin, setPin] = useState('')
+  const [senha1, setSenha1] = useState('')
+  const [senha2, setSenha2] = useState('')
+  const [soErros, setSoErros] = useState(false)
   const { confirmar, dialogo } = useConfirmar()
 
   const carregar = useCallback(async () => {
-    const [c, t, l] = await Promise.all([
+    const [c, t, l, a, r, p] = await Promise.all([
       supabase.from('caixa').select('id, nome, ativo, local_id').eq('empresa_id', empresaId).order('nome'),
-      supabase.from('terminal').select('caixa_id, criado_em').eq('empresa_id', empresaId).eq('ativo', true),
+      supabase.from('terminal').select('caixa_id, aparelho_id').eq('empresa_id', empresaId).eq('ativo', true),
       supabase.from('local').select('id, nome').eq('empresa_id', empresaId).eq('ativo', true).order('nome'),
+      supabase.from('aparelho').select('id, nome, ativo, ultimo_uso, criado_em, desligado_em').eq('empresa_id', empresaId).order('ativo', { ascending: false }).order('nome'),
+      supabase.from('acesso_registro').select('id, tipo, ok, detalhe, criado_em, aparelho_id, usuario_id').eq('empresa_id', empresaId).order('criado_em', { ascending: false }).limit(80),
+      supabase.from('usuario_empresa').select('id, nome').eq('empresa_id', empresaId),
     ])
-    const e = c.error ?? t.error ?? l.error
+    const e = c.error ?? t.error ?? l.error ?? a.error ?? r.error ?? p.error
     if (e) return setErro(mensagemErro(e))
     setCaixas(c.data as Caixa[])
     setTerminais(t.data as Terminal[])
     setLocais(l.data as Local[])
+    setAparelhos(a.data as Aparelho[])
+    setAcessos(r.data as Acesso[])
+    setPessoas(Object.fromEntries((p.data ?? []).map((x) => [x.id, x.nome])))
     if (l.data?.length) setLocalId((x) => x || l.data[0].id)
   }, [empresaId])
 
@@ -51,12 +89,15 @@ export default function Caixas() {
 
   async function executar(acao: () => Promise<void>) {
     setErro('')
+    setAviso('')
     setEnviando(true)
     try {
       await acao()
       await carregar()
+      return true
     } catch (e) {
       setErro(mensagemErro(e))
+      return false
     } finally {
       setEnviando(false)
     }
@@ -72,24 +113,17 @@ export default function Caixas() {
     })
   }
 
-  function usarEste(cx: Caixa) {
-    const jaTem = terminais.some((t) => t.caixa_id === cx.id)
-    confirmar(
-      `Transformar este computador no ${cx.nome}?`,
-      <>
-        <p>Ele passa a abrir direto no caixa: as vendedoras só digitam o código. Para voltar à Gestão aqui, basta o seu PIN.</p>
-        {jaTem && <p className="font-medium text-foreground">O computador que hoje é o {cx.nome} deixa de funcionar como caixa.</p>}
-      </>,
-      'Usar este computador',
-      () => executar(() => ativarEsteComputador(cx.id)),
-    )
-  }
+  const ligarAparelho = (cx: Caixa, aparelhoId: string) =>
+    executar(async () => {
+      const { error } = await supabase.rpc('vincular_caixa', { p_caixa_id: cx.id, p_aparelho_id: aparelhoId })
+      if (error) throw error
+    })
 
-  function desligar(cx: Caixa) {
+  function soltarCaixa(cx: Caixa) {
     confirmar(
-      `Desligar o computador do ${cx.nome}?`,
-      <p>Ele deixa de funcionar como caixa na hora, até ser ativado de novo.</p>,
-      'Desligar',
+      `Tirar o aparelho do ${cx.nome}?`,
+      <p>O aparelho continua liberado (Gestão), mas deixa de vender por este caixa.</p>,
+      'Tirar aparelho',
       () =>
         executar(async () => {
           const { error } = await supabase.rpc('desativar_terminal', { p_caixa_id: cx.id })
@@ -99,65 +133,195 @@ export default function Caixas() {
     )
   }
 
+  function desligar(ap: Aparelho) {
+    confirmar(
+      `Desligar o aparelho "${ap.nome}"?`,
+      <p>Ele sai na hora e só volta a usar o login da loja se um gerente liberar de novo com o PIN.</p>,
+      'Desligar',
+      () =>
+        executar(async () => {
+          const { error } = await supabase.rpc('desligar_aparelho', { p_aparelho_id: ap.id })
+          if (error) throw error
+        }),
+      true,
+    )
+  }
+
+  async function salvarNome() {
+    if (!renomear) return
+    const ok = await executar(async () => {
+      const { error } = await supabase.rpc('renomear_aparelho', { p_aparelho_id: renomear.id, p_nome: novoNome.trim() })
+      if (error) throw error
+    })
+    if (ok) setRenomear(null)
+  }
+
+  async function trocarSenha() {
+    if (senha1 !== senha2) return setErro('As duas senhas não são iguais.')
+    const ok = await executar(async () => {
+      const { data, error } = await supabase.rpc('trocar_senha_loja', { p_empresa_id: empresaId, p_pin: pin, p_nova_senha: senha1 })
+      if (error) throw error
+      const r = data as { ok: boolean; mensagem?: string; desconectados?: number }
+      if (!r.ok) throw new Error(r.mensagem ?? 'PIN incorreto.')
+      setAviso(`Senha da loja trocada. ${r.desconectados ?? 0} aparelho(s) foram desconectados e precisam entrar com a senha nova.`)
+    })
+    setPin('')
+    if (ok) {
+      setSenhaAberta(false)
+      setSenha1('')
+      setSenha2('')
+    }
+  }
+
   const nomeLocal = (id: string) => locais.find((l) => l.id === id)?.nome ?? ''
+  const nomeAparelho = (id: string | null) => aparelhos.find((a) => a.id === id)?.nome ?? ''
+  const ativos = aparelhos.filter((a) => a.ativo)
+  const erros24h = useMemo(() => {
+    const limite = new Date(Date.now() - 86400000).toISOString()
+    return acessos.filter((a) => !a.ok && a.criado_em > limite).length
+  }, [acessos])
+  const listaAcessos = soErros ? acessos.filter((a) => !a.ok) : acessos
 
   return (
-    <Pagina titulo="Caixas e aparelhos" descricao="Cada caixa fica ligado a um computador da loja. Só o computador ativado vende por aquele caixa.">
+    <Pagina titulo="Caixas e aparelhos" descricao="Só aparelhos liberados por um gerente usam o login da loja. Cada caixa vende por um aparelho.">
       {dialogo}
-      <Mensagem>{erro}</Mensagem>
+      {!senhaAberta && <Mensagem>{erro}</Mensagem>}
+      <Mensagem tipo="ok">{aviso}</Mensagem>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {caixas.length === 0 && (
-            <Card className="sm:col-span-2">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhum caixa ainda. Crie o primeiro ao lado.</CardContent>
+      {erros24h > 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="size-5 shrink-0" />
+          <span>
+            <strong>{erros24h}</strong> tentativa(s) errada(s) de PIN ou código nas últimas 24 horas. Veja o registro de acessos abaixo.
+          </span>
+        </div>
+      )}
+
+      {/* aparelhos */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Aparelhos liberados</h2>
+            <p className="text-sm text-muted-foreground">Para liberar um novo: entre com o login da loja nele e digite o PIN de gerente.</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setSenhaAberta(true)}>
+            <KeyRound /> Trocar senha da loja
+          </Button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {aparelhos.length === 0 && (
+            <Card className="sm:col-span-2 xl:col-span-3">
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">Nenhum aparelho liberado ainda.</CardContent>
             </Card>
           )}
-          {caixas.map((cx) => {
-            const ligado = terminais.find((t) => t.caixa_id === cx.id)
-            const eEste = esteComputador?.caixa_id === cx.id
-            const Icone = eEste ? MonitorCheck : ligado ? MonitorSmartphone : MonitorOff
+          {aparelhos.map((ap) => {
+            const eEste = ap.id === esteAparelho
+            const caixa = caixas.find((c) => terminais.some((t) => t.caixa_id === c.id && t.aparelho_id === ap.id))
+            const Icone = !ap.ativo ? MonitorOff : eEste ? MonitorCheck : MonitorSmartphone
             return (
-              <Card key={cx.id}>
-                <CardHeader className="flex flex-row items-start gap-3 space-y-0">
-                  <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary">
+              <Card key={ap.id} className={cn(!ap.ativo && 'opacity-60')}>
+                <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
+                  <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary">
                     <Icone className="size-5 text-primary" />
                   </div>
-                  <div className="flex-1">
-                    <CardTitle className="text-base">{cx.nome}</CardTitle>
-                    <CardDescription>{nomeLocal(cx.local_id)}</CardDescription>
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="truncate text-base">{ap.nome}</CardTitle>
+                    <CardDescription>{ap.ativo ? `Último uso ${quando(ap.ultimo_uso)}` : `Desligado em ${quando(ap.desligado_em)}`}</CardDescription>
                   </div>
-                  {eEste ? (
-                    <Badge>Este computador</Badge>
-                  ) : ligado ? (
-                    <Badge variant="secondary" className="bg-positivo/10 text-positivo">
-                      Ativo
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">Sem computador</Badge>
-                  )}
+                  {eEste ? <Badge>Este aparelho</Badge> : !ap.ativo ? <Badge variant="outline">Desligado</Badge> : null}
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {ligado && <p className="text-xs text-muted-foreground">Computador ativado em {new Date(ligado.criado_em).toLocaleDateString('pt-BR')}</p>}
-                  <div className="flex flex-wrap gap-2">
-                    {!eEste && cx.ativo && (
-                      <Button variant="outline" size="sm" disabled={enviando} onClick={() => usarEste(cx)}>
-                        <Laptop /> Usar este computador
+                  {caixa && (
+                    <p className="flex items-center gap-1.5 text-sm">
+                      <ScanLine className="size-4 text-muted-foreground" /> {caixa.nome}
+                    </p>
+                  )}
+                  {ap.ativo && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={enviando}
+                        onClick={() => {
+                          setRenomear(ap)
+                          setNovoNome(ap.nome)
+                        }}
+                      >
+                        <Pencil /> Renomear
                       </Button>
-                    )}
-                    {ligado && (
-                      <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => desligar(cx)}>
-                        <Power /> Desligar
-                      </Button>
-                    )}
-                  </div>
+                      {!eEste && (
+                        <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => desligar(ap)}>
+                          <Power /> Desligar
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )
           })}
         </div>
+      </section>
 
-        <form onSubmit={criar}>
+      {/* caixas */}
+      <section className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-3">
+          <h2 className="font-semibold">Caixas</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {caixas.length === 0 && (
+              <Card className="sm:col-span-2">
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">Nenhum caixa ainda. Crie o primeiro ao lado.</CardContent>
+              </Card>
+            )}
+            {caixas.map((cx) => {
+              const ligado = terminais.find((t) => t.caixa_id === cx.id && t.aparelho_id)
+              return (
+                <Card key={cx.id}>
+                  <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
+                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary">
+                      <ScanLine className="size-5 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <CardTitle className="text-base">{cx.nome}</CardTitle>
+                      <CardDescription>{nomeLocal(cx.local_id)}</CardDescription>
+                    </div>
+                    {ligado ? (
+                      <Badge variant="secondary" className="bg-positivo/10 text-positivo">
+                        Com aparelho
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline">Sem aparelho</Badge>
+                    )}
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <Label className="text-xs text-muted-foreground">Aparelho que vende por este caixa</Label>
+                    <div className="flex gap-2">
+                      <Select value={ligado?.aparelho_id ?? ''} onValueChange={(v) => ligarAparelho(cx, v)} disabled={enviando || !cx.ativo || ativos.length === 0}>
+                        <SelectTrigger className="flex-1">
+                          <SelectValue placeholder={ativos.length ? 'Escolher aparelho' : 'Nenhum aparelho liberado'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ativos.map((a) => (
+                            <SelectItem key={a.id} value={a.id}>
+                              {a.nome}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {ligado && (
+                        <Button variant="ghost" size="icon" aria-label="Tirar aparelho" className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => soltarCaixa(cx)}>
+                          <Power />
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </div>
+
+        <form onSubmit={criar} className="lg:pt-9">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -192,7 +356,123 @@ export default function Caixas() {
             </CardContent>
           </Card>
         </form>
-      </div>
+      </section>
+
+      {/* registro */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldCheck className="size-4 text-muted-foreground" /> Registro de acessos
+            </CardTitle>
+            <CardDescription>Últimos 80 acessos com o login da loja.</CardDescription>
+          </div>
+          <Button variant={soErros ? 'default' : 'outline'} size="sm" onClick={() => setSoErros(!soErros)}>
+            <AlertTriangle /> Só erros
+          </Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-6">Quando</TableHead>
+                <TableHead>O quê</TableHead>
+                <TableHead>Quem</TableHead>
+                <TableHead>Aparelho</TableHead>
+                <TableHead className="pr-6">Resultado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {listaAcessos.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    Nada registrado.
+                  </TableCell>
+                </TableRow>
+              )}
+              {listaAcessos.map((a) => (
+                <TableRow key={a.id} className={cn(!a.ok && 'bg-destructive/5')}>
+                  <TableCell className="pl-6 whitespace-nowrap tabular-nums">{quando(a.criado_em)}</TableCell>
+                  <TableCell>
+                    {TIPOS[a.tipo] ?? a.tipo}
+                    {a.detalhe && <span className="block text-xs text-muted-foreground">{a.detalhe}</span>}
+                  </TableCell>
+                  <TableCell>{(a.usuario_id && pessoas[a.usuario_id]) || '—'}</TableCell>
+                  <TableCell>{nomeAparelho(a.aparelho_id) || '—'}</TableCell>
+                  <TableCell className="pr-6">
+                    {a.ok ? (
+                      <Badge variant="secondary" className="bg-positivo/10 text-positivo">
+                        Ok
+                      </Badge>
+                    ) : (
+                      <Badge variant="destructive">Errou</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* renomear */}
+      <Dialog open={!!renomear} onOpenChange={(o) => !o && setRenomear(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Renomear aparelho</DialogTitle>
+          </DialogHeader>
+          <Input autoFocus value={novoNome} onChange={(e) => setNovoNome(e.target.value)} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRenomear(null)}>
+              Cancelar
+            </Button>
+            <Button disabled={enviando || novoNome.trim().length < 2} onClick={salvarNome}>
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* senha da loja */}
+      <Dialog
+        open={senhaAberta}
+        onOpenChange={(o) => {
+          setSenhaAberta(o)
+          setErro('')
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Trocar a senha da loja</DialogTitle>
+            <DialogDescription>Todos os outros aparelhos saem na hora e precisam entrar com a senha nova (continuam liberados).</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="s1">Nova senha (8 ou mais, com letras e números)</Label>
+              <Input id="s1" type="password" autoComplete="new-password" value={senha1} onChange={(e) => setSenha1(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="s2">Repita a nova senha</Label>
+              <Input id="s2" type="password" autoComplete="new-password" value={senha2} onChange={(e) => setSenha2(e.target.value)} />
+            </div>
+            {!atual?.eh_admin && (
+              <div className="space-y-2">
+                <Label htmlFor="pinsl">Seu PIN</Label>
+                <Input id="pinsl" type="password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
+              </div>
+            )}
+            <Mensagem>{erro}</Mensagem>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSenhaAberta(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={enviando || senha1.length < 8 || (!atual?.eh_admin && pin.length < 4)} onClick={trocarSenha}>
+              {enviando ? <Loader2 className="animate-spin" /> : <KeyRound />} Trocar senha
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Pagina>
   )
 }
