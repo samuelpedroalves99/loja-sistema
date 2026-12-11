@@ -237,6 +237,9 @@ npm run lint         # verificador de código
 
 - [x] Etapa 6a — publicação e nome **Bip** (sem migration). App no ar em **https://bip.samuelpedroalves99.workers.dev** (Cloudflare Worker `bip`, publica a cada push na `main`; `app/wrangler.jsonc`). Supabase: Site URL = esse endereço, `http://localhost:5173` nas Redirect URLs. Testado pelo Samuel no celular: ok.
 
+- [ ] Etapa 6b — consulta de estoque no caixa (sem migration): abre listando os produtos com peças na loja, filtra enquanto digita (nome, referência, categoria, cor; código/EAN bipado mostra a peça destacada), botões de categoria com contagem, "Só com peças" (ligado por padrão), atualizar saldos. **Aguardando teste do Samuel.**
+- [ ] Próxima (6c, decidido em 2026-12-11) — pagamentos: **foto do comprovante da maquininha obrigatória** em débito/crédito/link (não finaliza sem foto; aparelho com câmera); **Pix com QR na tela** gerado pela chave Pix da loja (cadastrada pelo gerente), valor da venda preenchido, confirmação manual "Recebi" (sem integração com banco; gateway fica para depois).
+
 ### Redesenho em andamento (decidido em 2026-12-11)
 - [x] **5b feita** (ver Status).
 - ~~5b Admin master + login da loja e segurança:~~ o e-mail do Samuel vira **admin master** (entra em todas as lojas e vê parâmetros); a Shop Be ganha **outro gerente** (login da loja + PIN) e uma **vendedora de teste**, para validar cada nível da hierarquia. login da loja (ex.: `shopbe` + senha) → escolher **Gestão** (PIN de 6 dígitos) ou **Caixa** (código da vendedora). Só funciona em **aparelho liberado** pelo gerente com PIN; lista de aparelhos com desligar; registro de acessos e alerta de tentativas; trava contra chute de código; Gestão tranca após 10 min parada; trocar a senha da loja desconecta todos. Login pessoal por e-mail do gerente continua (acesso de casa).
