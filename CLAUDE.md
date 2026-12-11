@@ -217,7 +217,9 @@ npm run lint         # verificador de código
 - [x] Ajuste da 3d — gerente volta à área dele no PC do caixa **só com o PIN** (login fica guardado; `conferir_meu_pin`). Migration `20261211141826_gerente_volta_com_pin.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste 3b: 36/36 ok (demais todos ok).
 - [x] Etapa 3e — PDV visual (sem migration). Nova venda (código da vendedora + pop-up), bipar/digitar código (SKU, EAN ou fábrica), itens com desconto e cancelamento, desconto no total, canal (Loja/Instagram/WhatsApp), vendas em espera, pagamento por botões (dinheiro com troco, Pix, débito, crédito/link com parcelas, misturar formas), finalizar com tela de troco, consulta de estoque com preço e grade cor × tamanho. PIN só quando o banco pede (hints). Testado pelo Samuel na Shop Be: tudo ok.
 - Dados de demonstração gravados na Shop Be por `supabase/dados/demo_shopbe.sql` (4 produtos, 14 SKUs, 3 peças cada) em 2026-12-11.
-- [ ] Próxima (a decidir): troca/crédito de troca no caixa (inclui pagar com `credito_loja`), cliente na venda, cadastro de produtos/preço/entrada pelo gerente, painel do gerente.
+- [x] Etapa 3f — cadastro de produtos pelo gerente (sem migration). Produtos e preços: lista com preço/custo, novo produto (categoria → descrição → cores → tamanhos da grade → preço/custo), detalhe (preço com margem, grade cor × tamanho com saldo/código/EAN, ativar/desativar SKU, novas combinações, descrição, tirar de linha), categorias com grade, cores. Entrada de mercadoria: rascunho → grade de quantidades por produto → finalizar; cancelar = estorno. Testado pelo Samuel: tudo ok.
+- Fora por enquanto: fornecedor, coleção, código de barras de fábrica e impressão de etiquetas.
+- [ ] Próxima (a decidir): troca/crédito de troca no caixa (inclui pagar com `credito_loja`), cliente na venda, painel do gerente, etiquetas.
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 
 ### Visão do produto

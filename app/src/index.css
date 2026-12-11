@@ -172,3 +172,28 @@ select { font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); 
 .chip b { color: var(--primaria); margin-left: 0.2rem; }
 .chip.zerado { opacity: 0.45; }
 .chip.zerado b { color: var(--erro); }
+
+/* ---- Etapa 3f: cadastro de produtos ---- */
+h2 { font-size: 1.15rem; margin: 0.75rem 0 0; }
+.abas { margin-bottom: 1rem; width: fit-content; flex-wrap: wrap; }
+.campo-busca { width: 100%; margin-bottom: 0.5rem; }
+.coluna { display: flex; flex-direction: column; text-align: left; }
+.coluna span { color: var(--suave); font-size: 0.9rem; }
+.direita { text-align: right; align-items: flex-end; }
+.opcao.inativo { opacity: 0.5; }
+.rotulo { font-weight: 600; margin-bottom: 0.4rem; }
+.duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 600px) { .duas-colunas { grid-template-columns: 1fr; } }
+.chip-check {
+  display: inline-flex; align-items: center; gap: 0.3rem; border: 2px solid var(--borda); border-radius: 999px;
+  padding: 0.4rem 0.9rem; background: var(--cartao); font-weight: 600; cursor: pointer; font-size: 0.95rem;
+}
+.chip-check input { display: none; }
+.chip-check.marcado { border-color: var(--primaria); background: color-mix(in srgb, var(--primaria) 12%, white); color: var(--primaria); }
+.tabela-grade { overflow-x: auto; }
+.tabela-grade table { border-collapse: collapse; }
+.tabela-grade th, .tabela-grade td { border: 1px solid var(--borda); padding: 0.5rem; text-align: center; vertical-align: top; }
+.tabela-grade td b { display: block; font-size: 1.3rem; }
+.tabela-grade td small { display: block; color: var(--suave); font-size: 0.72rem; }
+.tabela-grade td.inativo { opacity: 0.45; }
+.tabela-grade .campo-qtd { width: 4rem; font-size: 1.1rem; padding: 0.5rem; }
