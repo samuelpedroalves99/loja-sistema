@@ -1,6 +1,7 @@
 // Gerente: entrada de mercadoria. Rascunho → escolhe o produto → digita a
 // quantidade em cada cor × tamanho → finaliza (o estoque sobe e o custo médio
 // é recalculado no banco). Cancelar entrada finalizada = estorno.
+import Etiquetas from '../../componentes/Etiquetas'
 import { useCallback, useEffect, useState } from 'react'
 import { carregarCatalogo, precosVigentes, type Cor, type Tamanho } from '../../lib/catalogo'
 import { lerReais, reais, reaisCampo } from '../../lib/formato'
@@ -114,6 +115,7 @@ function EditorEntrada({ entrada, empresaId, localNome, onVoltar }: { entrada: E
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [etiquetas, setEtiquetas] = useState(false)
   const editavel = status === 'rascunho'
 
   const carregar = useCallback(async () => {
@@ -224,6 +226,16 @@ function EditorEntrada({ entrada, empresaId, localNome, onVoltar }: { entrada: E
   const totalPecas = itens.reduce((s, i) => s + i.quantidade, 0)
   const totalValor = itens.reduce((s, i) => s + i.quantidade * i.custo_unit, 0)
   const itensOrdenados = [...itens].sort((a, b) => (sku(a.sku_id)?.codigo_sku ?? '').localeCompare(sku(b.sku_id)?.codigo_sku ?? ''))
+
+  if (etiquetas)
+    return (
+      <Etiquetas
+        empresaId={empresaId}
+        pecas={itens.map((x) => ({ sku_id: x.sku_id, quantidade: x.quantidade }))}
+        titulo={`Entrada nº ${entrada.numero}`}
+        onVoltar={() => setEtiquetas(false)}
+      />
+    )
 
   return (
     <main className="pagina">
@@ -359,6 +371,11 @@ function EditorEntrada({ entrada, empresaId, localNome, onVoltar }: { entrada: E
         {editavel && (
           <button className="primario" disabled={ocupado || itens.length === 0} onClick={finalizar}>
             Finalizar entrada
+          </button>
+        )}
+        {status === 'finalizada' && (
+          <button className="primario" onClick={() => setEtiquetas(true)}>
+            🏷️ Imprimir etiquetas
           </button>
         )}
         {status !== 'cancelada' && (

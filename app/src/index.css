@@ -223,3 +223,27 @@ h2 { font-size: 1.15rem; margin: 0.75rem 0 0; }
   .comprovante-venda { border: 0; padding: 0; }
   .barra-caixa { display: none !important; }
 }
+
+/* ---- Etapa 3j: etiquetas (folha A4) ---- */
+.folha-etiquetas { display: grid; box-sizing: border-box; background: #fff; color: #000; align-content: start; }
+.etiqueta { box-sizing: border-box; border: 0.15mm dashed #9a9a9a; padding: 1.2mm 1.6mm 0.8mm; overflow: hidden;
+  display: flex; flex-direction: column; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; }
+.etiqueta.vazia { border-color: #e3e3e3; }
+.et-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 1mm; }
+.et-loja { font-size: 5.5pt; text-transform: uppercase; letter-spacing: 0.3pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.et-preco { font-size: 10pt; white-space: nowrap; }
+.et-desc { font-size: 6.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.et-var { display: flex; justify-content: space-between; gap: 1mm; font-size: 6.2pt; white-space: nowrap; }
+.et-var span { font-family: 'Courier New', monospace; }
+.et-barras { display: block; width: 34mm; height: 8.5mm; margin: 0.6mm auto 0; }
+.et-ean { text-align: center; font-size: 5.5pt; letter-spacing: 0.8pt; font-family: 'Courier New', monospace; }
+.previa-etiquetas { overflow: auto; background: #ddd; padding: 1rem; border-radius: 8px; }
+.previa-etiquetas .folha-etiquetas { margin: 0 auto 1rem; box-shadow: 0 2px 8px rgba(0,0,0,.2); zoom: 0.75; }
+.impressao-etiquetas { display: none; }
+@media print {
+  body:has(.impressao-etiquetas) > *:not(.impressao-etiquetas) { display: none !important; }
+  .impressao-etiquetas { display: block; }
+  .impressao-etiquetas .folha-etiquetas { break-after: page; }
+  .impressao-etiquetas .folha-etiquetas:last-child { break-after: auto; }
+  .etiqueta, .folha-etiquetas { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
