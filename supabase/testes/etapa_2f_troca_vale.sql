@@ -96,7 +96,7 @@ begin
         r := r || case when (select not devolucao_em_dinheiro from public.empresa where id = emp_a)
                        then E'\nok     ' else E'\nFALHOU ' end || 'T02 vendedor não altera parâmetros';
 
-        ses := public.abrir_caixa(cx1, 0);
+        ses := public.abrir_caixa(cx1, 0, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
         v1  := public.abrir_venda(ses);
         begin
             perform public.incluir_item(v1, 'BIQ0001-PRE-M', 4);

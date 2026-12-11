@@ -99,7 +99,7 @@ begin
             r := r || E'\nok     T02 sem caixa não há venda';
         end;
 
-        ses := public.abrir_caixa(cx1, 100);
+        ses := public.abrir_caixa(cx1, 100, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
         v1  := public.abrir_venda(ses, 'instagram', cli);
         r := r || case when (select numero = 1 and status = 'aberta' and vendedor_id = ue_v1 from public.venda where id = v1)
                        then E'\nok     ' else E'\nFALHOU ' end || 'T03 venda nº 1 aberta, vendedor = quem está logado';
@@ -226,7 +226,7 @@ begin
         perform public.registrar_pagamento(v1, 'dinheiro', 200);
 
         begin
-            perform public.fechar_caixa(ses, 0);
+            perform public.fechar_caixa(ses, 0, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
             r := r || E'\nFALHOU T20 caixa não deveria fechar com venda em andamento';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
@@ -308,7 +308,7 @@ begin
         r := r || case when v_num = 100 and n = 150 then E'\nok     ' else E'\nFALHOU ' end
                || 'T30 devolveu 150 em dinheiro; esperado volta a 100 (' || v_num || ')';
 
-        n := public.fechar_caixa(ses, 100);
+        n := public.fechar_caixa(ses, 100, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'teste')->>'autorizacao_id')::uuid);
         execute 'reset role';
         select diferenca into v_num from public.caixa_fechamento where sessao_id = ses and vigente;
         execute 'set local role authenticated';

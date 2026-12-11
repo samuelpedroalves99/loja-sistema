@@ -1565,6 +1565,144 @@ export type Database = {
           },
         ]
       }
+      terminal: {
+        Row: {
+          ativado_por: string
+          ativo: boolean
+          caixa_id: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          desativado_por: string | null
+          empresa_id: string
+          id: string
+          operador_desde: string | null
+          operador_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativado_por: string
+          ativo?: boolean
+          caixa_id: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          desativado_por?: string | null
+          empresa_id: string
+          id?: string
+          operador_desde?: string | null
+          operador_id?: string | null
+          user_id: string
+        }
+        Update: {
+          ativado_por?: string
+          ativo?: boolean
+          caixa_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          desativado_por?: string | null
+          empresa_id?: string
+          id?: string
+          operador_desde?: string | null
+          operador_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terminal_ativado_por_fkey"
+            columns: ["ativado_por"]
+            isOneToOne: false
+            referencedRelation: "usuario_empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_desativado_por_fkey"
+            columns: ["desativado_por"]
+            isOneToOne: false
+            referencedRelation: "usuario_empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_empresa_id_caixa_id_fkey"
+            columns: ["empresa_id", "caixa_id"]
+            isOneToOne: false
+            referencedRelation: "caixa"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "terminal_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_operador_id_fkey"
+            columns: ["operador_id"]
+            isOneToOne: false
+            referencedRelation: "usuario_empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      terminal_convite: {
+        Row: {
+          caixa_id: string
+          criado_em: string
+          criado_por: string
+          empresa_id: string
+          expira_em: string
+          id: string
+          token_hash: string
+          usado_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          caixa_id: string
+          criado_em?: string
+          criado_por: string
+          empresa_id: string
+          expira_em?: string
+          id?: string
+          token_hash: string
+          usado_em?: string | null
+        }
+        Update: {
+          caixa_id?: string
+          criado_em?: string
+          criado_por?: string
+          empresa_id?: string
+          expira_em?: string
+          id?: string
+          token_hash?: string
+          usado_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terminal_convite_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuario_empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_convite_empresa_id_caixa_id_fkey"
+            columns: ["empresa_id", "caixa_id"]
+            isOneToOne: false
+            referencedRelation: "caixa"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "terminal_convite_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       transferencia: {
         Row: {
           criado_em: string
@@ -1672,6 +1810,7 @@ export type Database = {
           ativo: boolean
           atualizado_em: string | null
           atualizado_por: string | null
+          codigo_vendedor: string | null
           criado_em: string
           criado_por: string | null
           desconto_max_pct: number
@@ -1679,13 +1818,14 @@ export type Database = {
           id: string
           nome: string
           perfil: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo_vendedor?: string | null
           criado_em?: string
           criado_por?: string | null
           desconto_max_pct?: number
@@ -1693,12 +1833,13 @@ export type Database = {
           id?: string
           nome: string
           perfil: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo_vendedor?: string | null
           criado_em?: string
           criado_por?: string | null
           desconto_max_pct?: number
@@ -1706,7 +1847,7 @@ export type Database = {
           id?: string
           nome?: string
           perfil?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -2200,6 +2341,42 @@ export type Database = {
           },
         ]
       }
+      vendedor_senha: {
+        Row: {
+          atualizado_em: string | null
+          bloqueado_ate: string | null
+          criado_em: string
+          erros_seguidos: number
+          senha_hash: string
+          usuario_empresa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string | null
+          bloqueado_ate?: string | null
+          criado_em?: string
+          erros_seguidos?: number
+          senha_hash: string
+          usuario_empresa_id: string
+        }
+        Update: {
+          atualizado_em?: string | null
+          bloqueado_ate?: string | null
+          criado_em?: string
+          erros_seguidos?: number
+          senha_hash?: string
+          usuario_empresa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vendedor_senha_usuario_empresa_id_fkey"
+            columns: ["usuario_empresa_id"]
+            isOneToOne: true
+            referencedRelation: "usuario_empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       estoque_consulta: {
@@ -2348,7 +2525,11 @@ export type Database = {
         Returns: string
       }
       abrir_caixa: {
-        Args: { p_caixa_id: string; p_valor_abertura: number }
+        Args: {
+          p_autorizacao_id?: string
+          p_caixa_id: string
+          p_valor_abertura: number
+        }
         Returns: string
       }
       abrir_venda: {
@@ -2407,6 +2588,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      ativar_terminal: { Args: { p_token: string }; Returns: Json }
       autorizar_com_pin: {
         Args: {
           p_acao: string
@@ -2421,6 +2603,14 @@ export type Database = {
       buscar_sku: {
         Args: { p_codigo: string; p_empresa_id: string }
         Returns: string
+      }
+      cadastrar_vendedor: {
+        Args: {
+          p_desconto_max_pct?: number
+          p_empresa_id: string
+          p_nome: string
+        }
+        Returns: Json
       }
       caixa_dinheiro_esperado: {
         Args: { p_sessao_id: string }
@@ -2484,6 +2674,10 @@ export type Database = {
         }
         Returns: string
       }
+      criar_senha_operador: {
+        Args: { p_codigo: string; p_senha: string }
+        Returns: Json
+      }
       custo_vigente: { Args: { p_produto_id: string }; Returns: number }
       definir_grade: {
         Args: { p_categoria_id: string; p_tamanho_ids: string[] }
@@ -2497,20 +2691,30 @@ export type Database = {
         Args: { p_custo: number; p_preco_venda: number; p_produto_id: string }
         Returns: string
       }
+      desativar_terminal: { Args: { p_caixa_id: string }; Returns: undefined }
       ean13_digito: { Args: { p_12: string }; Returns: number }
       eh_gerente: { Args: { p_empresa_id: string }; Returns: boolean }
       empresas_do_usuario: {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      entrar_operador: {
+        Args: { p_codigo: string; p_senha: string }
+        Returns: Json
+      }
       fechar_caixa: {
-        Args: { p_dinheiro_contado: number; p_sessao_id: string }
+        Args: {
+          p_autorizacao_id?: string
+          p_dinheiro_contado: number
+          p_sessao_id: string
+        }
         Returns: number
       }
       finalizar_balanco: { Args: { p_balanco_id: string }; Returns: Json }
       finalizar_entrada: { Args: { p_entrada_id: string }; Returns: Json }
       finalizar_venda: { Args: { p_venda_id: string }; Returns: Json }
       gerar_codigo_vale: { Args: Record<PropertyKey, never>; Returns: string }
+      gerar_codigo_vendedor: { Args: { p_usuario_id: string }; Returns: string }
       gerar_skus: {
         Args: {
           p_cor_ids: string[]
@@ -2529,6 +2733,8 @@ export type Database = {
         }
         Returns: string
       }
+      meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
+      novo_codigo_vendedor: { Args: { p_empresa_id: string }; Returns: string }
       precos_com_custo: {
         Args: { p_empresa_id: string; p_somente_vigentes?: boolean }
         Returns: {
@@ -2540,6 +2746,7 @@ export type Database = {
           referencia: string
         }[]
       }
+      preparar_terminal: { Args: { p_caixa_id: string }; Returns: string }
       proximo_numero: {
         Args: { p_chave: string; p_empresa_id: string }
         Returns: number
@@ -2611,6 +2818,11 @@ export type Database = {
         }
         Returns: string
       }
+      resetar_senha_vendedor: {
+        Args: { p_usuario_id: string }
+        Returns: undefined
+      }
+      sair_operador: { Args: Record<PropertyKey, never>; Returns: undefined }
       saldo_sku: {
         Args: { p_local_id: string; p_sku_id: string }
         Returns: number
@@ -2629,6 +2841,29 @@ export type Database = {
         Args: { p_empresa_id: string }
         Returns: undefined
       }
+      terminal_atual: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ativado_por: string
+          ativo: boolean
+          caixa_id: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          desativado_por: string | null
+          empresa_id: string
+          id: string
+          operador_desde: string | null
+          operador_id: string | null
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "terminal"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       transferir: {
         Args: {
           p_itens: Json
@@ -2643,6 +2878,10 @@ export type Database = {
         Returns: undefined
       }
       usuario_atual: { Args: { p_empresa_id: string }; Returns: string }
+      validar_caixa_do_terminal: {
+        Args: { p_caixa_id: string }
+        Returns: undefined
+      }
       validar_gerente_local: { Args: { p_local_id: string }; Returns: string }
       validar_limite_desconto: {
         Args: { p_autorizacao_id: string; p_venda_id: string }

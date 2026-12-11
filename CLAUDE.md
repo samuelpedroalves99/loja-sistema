@@ -53,8 +53,10 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 Todas com `id`, `empresa_id`, auditoria.
 
-- `empresa` (codigo 001–999 + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
+- `empresa` (codigo 001–999 + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id **opcional**, codigo_vendedor 4 dígitos opcional — um dos dois obrigatório, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
 - `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
+- `vendedor_senha` (hash da senha de 4 dígitos do código de vendedor, erros, bloqueio) — sem acesso do app
+- `terminal` (computador ativado como caixa: caixa_id, user_id anônimo, ativo, operador_id atual) — só gerente lê; `terminal_convite` (token de ativação, hash sha256, 10 min, uso único) — sem acesso do app
 - `tamanho` (nome, ordem), `categoria` (nome, sigla), `categoria_tamanho` (grade), `cor` (nome, sigla), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
 - `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao_id, ativo)
 - `sku` (produto_id, cor_id, tamanho_id, codigo_sku, ean, ativo), `sku_codigo_barras`
@@ -87,9 +89,19 @@ Todas com `id`, `empresa_id`, auditoria.
 - **Vendedor:** abre caixa, vende, aplica desconto até o próprio limite, consulta estoque.
 - **Gerente:** tudo do vendedor + cadastro de produto, preço, entrada, balanço, usuários, relatórios.
 
+### Acesso: computador-caixa + código de vendedor (Etapa 3b)
+- **Gerente** entra com e-mail/senha (retaguarda e, se quiser, caixa).
+- **Computador do caixa (terminal):** o gerente ativa o PC uma vez como "Caixa 1" (`preparar_terminal` gera convite → o app entra com **login anônimo do Supabase** → `ativar_terminal(token)`). Esse login só serve para o PDV daquele caixa: vê estoque/preço, não vê custo nem cadastros. Gerente desativa com `desativar_terminal`. Ativar de novo o mesmo caixa desliga o PC antigo.
+- **Vendedor** não tem e-mail: o gerente cadastra (`cadastrar_vendedor`) e o banco sorteia um **código de 4 dígitos** (único na empresa, nunca muda). Gerente que vende gera código para si (`gerar_codigo_vendedor`, uma vez só).
+- No PC do caixa, o vendedor digita código + **senha de 4 dígitos**. Primeiro acesso: `entrar_operador` devolve `definir_senha=true` → `criar_senha_operador`. Erros bloqueiam com os mesmos parâmetros do PIN (padrão 5 erros / 15 min). Esqueceu: `resetar_senha_vendedor` (gerente). Sair: `sair_operador`.
+- `usuario_atual(empresa)` é o ponto único de identidade: no terminal devolve o **operador** (sem operador → hint `operador_obrigatorio`). Tudo fica em nome de quem está operando.
+- O terminal só opera **o próprio caixa** (`validar_caixa_do_terminal` em abrir/fechar caixa e abrir venda). **Pendência:** sangria, suprimento e reabertura feitas no terminal ainda não conferem o caixa (só importa com 2+ PCs).
+- Risco aceito: quem souber o código de um colega antes do primeiro acesso cria a senha dele; o gerente resolve com o reset.
+- Ativar o login de computador exige ligar **"Anonymous sign-ins"** no painel do Supabase (Authentication → Sign In / Providers) — fazer na Etapa 3c.
+
 ### Autorização do gerente (PIN)
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
-- Exigem PIN de gerente na hora, mesmo com vendedor logado: **sangria, suprimento, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
+- Exigem PIN de gerente na hora, mesmo com vendedor logado: **abertura e fechamento de caixa, sangria, suprimento, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos** (parâmetros da empresa: 3–10 erros, 5–120 min).
@@ -132,7 +144,7 @@ Todas com `id`, `empresa_id`, auditoria.
 
 ### Caixa e canais
 - **Toda venda exige caixa aberto**, qualquer canal (loja, Instagram, WhatsApp). O canal só diferencia nos relatórios.
-- Caixa **por terminal** (cadastrado pelo gerente, ligado a um local). Uma sessão aberta por terminal; qualquer membro ativo abre, vende e fecha. Estoque da venda sai do local do caixa.
+- Caixa **por terminal** (cadastrado pelo gerente, ligado a um local). Uma sessão aberta por terminal; qualquer membro ativo abre, vende e fecha — **abrir e fechar exigem PIN do gerente** (`abrir_caixa`/`fechar_caixa` com `p_autorizacao_id`, ações `abrir_caixa`/`fechar_caixa`). Estoque da venda sai do local do caixa.
 - Fechamento às cegas: informa **só o dinheiro** contado. `fechar_caixa` devolve só o nº da sessão. Esperado e diferença são gravados e **só o gerente vê** (vendedor também não lê `caixa_movimento`).
 - Dinheiro esperado = abertura + suprimentos − sangrias (+ vendas em dinheiro − troco, a partir da etapa de venda: recriar `caixa_dinheiro_esperado`).
 - Suprimento e sangria: PIN + motivo. Reabertura: PIN; só a última sessão do terminal; fechamento anterior fica no histórico (`vigente = false`).
@@ -197,7 +209,8 @@ npm run lint         # verificador de código
 - [x] Etapa 2e — venda. Migration `20261210202740_venda.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2e_venda.sql`: 35/35 ok (2a 32, 2b 36, 2c 31, 2d 27 — todos ok).
 - [x] Etapa 2f — troca, crédito de troca e parâmetros. Migration `20261210204845_troca_vale_parametros.sql` **aplicada no `loja-dev`** em 2026-12-10. Teste `supabase/testes/etapa_2f_troca_vale.sql`: 24/24 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35 — todos ok).
 - [x] Etapa 3a — app: login, criar login, escolha de loja, menu inicial por perfil. Testado: login errado mostra mensagem em português (ligação com o Supabase ok). Testes do banco agora rodam **com dados reais** no banco (conferido simulando uma loja real: 185/185).
-- [ ] Próxima: Etapa 3b — PDV (abrir caixa, bipar, desconto, pagamento, finalizar).
+- [x] Etapa 3b — acesso por computador-caixa + código de vendedor; PIN para abrir/fechar caixa. Migration `20261210220815_terminal_codigo_vendedor.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `supabase/testes/etapa_3b_terminal_vendedor.sql`: 36/36 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35, 2f 24 — todos ok, com a loja real Shop Be no banco).
+- [ ] Próxima: Etapa 3c — telas: ativar PC como caixa, teclado de código/senha, abrir caixa com PIN, PDV e consulta de estoque; no gerente, cadastrar vendedor e gerar código.
 
 ### Ambiente
 - Supabase `loja-dev`: ref `nfgsofcrkaacjachqjal`, Postgres 17, região **us-east-2** (criado fora de São Paulo; região não muda depois de criado). Produção: **a decidir** (sugestão: criar em São Paulo).
