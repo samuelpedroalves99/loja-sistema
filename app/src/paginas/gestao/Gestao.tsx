@@ -83,7 +83,7 @@ export default function Gestao() {
           <Store className="size-5" />
         </div>
         <div className="leading-tight">
-          <p className="text-[15px] font-semibold tracking-tight">Selling</p>
+          <p className="text-[15px] font-semibold tracking-tight">Bip</p>
           <p className="text-xs text-muted-foreground">{atual.empresa_nome}</p>
         </div>
       </div>
@@ -172,7 +172,7 @@ export default function Gestao() {
               {menu}
             </SheetContent>
           </Sheet>
-          <p className="font-semibold">Selling</p>
+          <p className="font-semibold">Bip</p>
           <p className="text-sm text-muted-foreground">· {atual.empresa_nome}</p>
         </header>
 

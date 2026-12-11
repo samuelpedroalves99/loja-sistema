@@ -24,6 +24,7 @@ export const supabaseCaixa = createClient<Database>(
 export const supabaseLoja = supabaseCaixa
 
 // Domínio técnico do login da loja: usuário "shopbe" = shopbe@lojas.selling.app (mesmo do banco).
+// O domínio ficou com o nome antigo (Selling) de propósito: é técnico, ninguém vê, e trocar exigiria migrar os logins.
 export const emailDaLoja = (usuario: string) => `${usuario.trim().toLowerCase()}@lojas.selling.app`
 
 // `supabase` = o cliente em uso agora. As telas da Gestão usam este: com login de pessoa

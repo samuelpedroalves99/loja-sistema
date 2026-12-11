@@ -13,10 +13,10 @@ export default function TelaMarca({ children, largura = 'max-w-sm' }: { children
           <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
             <Store className="size-5" />
           </div>
-          <span className="text-lg font-semibold tracking-tight">Selling</span>
+          <span className="text-lg font-semibold tracking-tight">Bip</span>
         </div>
         <div className="relative max-w-md space-y-6">
-          <h2 className="text-4xl leading-tight font-semibold tracking-tight text-[#3d3630]">A loja inteira num lugar só.</h2>
+          <h2 className="text-4xl leading-tight font-semibold tracking-tight text-[#3d3630]">Seu negócio num bip.</h2>
           <p className="text-[#6b5f52]">Caixa rápido no balcão, estoque sempre certo e os números da loja na palma da mão.</p>
           <ul className="space-y-3 text-sm text-[#4f463c]">
             <li className="flex items-center gap-3">
@@ -30,7 +30,7 @@ export default function TelaMarca({ children, largura = 'max-w-sm' }: { children
             </li>
           </ul>
         </div>
-        <p className="relative text-xs text-[#8a7d6e]">© Selling</p>
+        <p className="relative text-xs text-[#8a7d6e]">© Bip</p>
       </aside>
       <main className="flex items-center justify-center bg-background p-6">
         <div className={cn('w-full space-y-6', largura)}>
@@ -38,7 +38,10 @@ export default function TelaMarca({ children, largura = 'max-w-sm' }: { children
             <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Store className="size-5" />
             </div>
-            <span className="font-semibold">Selling</span>
+            <div className="leading-tight">
+              <p className="font-semibold">Bip</p>
+              <p className="text-xs text-muted-foreground">Seu negócio num bip.</p>
+            </div>
           </div>
           {children}
         </div>

@@ -21,7 +21,7 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 - **Migrations:** `supabase/migrations/`, versionadas no Git. Toda mudança de banco é migration — nunca alterar pelo painel.
 - **App:** React + Vite + TypeScript na pasta `app/` (um app só para PDV e retaguarda; PWA depois). **Visual (5a):** Tailwind v4 + shadcn/ui (`app/src/components/ui`, `components.json`) + ícones Lucide + gráficos Recharts + fonte Inter; tema areia/branco/cinza claro em `app/src/index.css`. Telas antigas ficam dentro de `.legado` (`app/src/legado.css`, já com a paleta areia) até serem redesenhadas. Atalho de import `@/` = `app/src/`. Configuração em `app/.env.local` (URL + chave **publishable**; nunca a secret/service_role). Tipos do banco em `app/src/lib/database.types.ts` — regerar a cada migration.
 - **Auth:** Supabase Auth (e-mail/senha).
-- **Hospedagem (pós-MVP):** Cloudflare Pages ligado ao GitHub, prévia a cada push.
+- **Hospedagem:** Cloudflare **Worker com arquivos estáticos** (Workers Builds ligado ao GitHub; cada push na `main` publica). Configuração em `app/wrangler.jsonc` (nome `bip`, pasta `dist`, modo app de uma página); cabeçalhos em `app/public/_headers`. No painel: raiz `app`, build `npm run build`, deploy `npx wrangler deploy`, variáveis de build `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
 - **Repositório:** GitHub `samuelpedroalves99/loja-sistema`.
 
 ## Princípios (não negociáveis)
@@ -244,7 +244,7 @@ npm run lint         # verificador de código
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 
 ### Visão do produto
-- Nome provisório **Selling**. Três ambientes: **admin** (Samuel ajusta cada negócio), **gerente** (dashboard de resultados, pendências, mais vendidos; toma o controle), **vendedor** (PDV simples e visual). Login único; ao entrar, o app assume o tema da loja.
+- Nome do produto: **Bip** — slogan **"Seu negócio num bip."** (decidido em 2026-12-11; antes "Selling"). O domínio técnico do login da loja continua `@lojas.selling.app` (ninguém vê; trocar exigiria migrar os logins). Três ambientes: **admin** (Samuel ajusta cada negócio), **gerente** (dashboard de resultados, pendências, mais vendidos; toma o controle), **vendedor** (PDV simples e visual). Login único; ao entrar, o app assume o tema da loja.
 - Princípio de tela: **o mínimo de senhas possível** no balcão; PIN só para ações de risco.
 
 ### Ambiente

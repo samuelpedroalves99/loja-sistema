@@ -1,4 +1,4 @@
-// Tela de entrada (visual Selling).
+// Tela de entrada (visual Bip).
 // - LOJA (padrão): usuário da loja (ex.: shopbe) + senha. Usado nos aparelhos da loja.
 // - E-MAIL: admin e gerente pessoal (acesso de casa). Também cria login pessoal.
 import { useState, type FormEvent } from 'react'

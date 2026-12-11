@@ -1,0 +1,11 @@
+// Publicação no Cloudflare (Worker com arquivos estáticos).
+// O Cloudflare roda "npm run build" e depois "npx wrangler deploy", que envia a pasta dist.
+{
+  "name": "bip",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Qualquer endereço desconhecido abre o app (index.html), como num app de uma página só.
+    "not_found_handling": "single-page-application"
+  }
+}
