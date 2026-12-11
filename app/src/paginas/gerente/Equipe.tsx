@@ -1,5 +1,5 @@
 // Gerente: equipe da loja. Cadastra vendedor (o banco sorteia o código de 4 dígitos),
-// gera código para quem ainda não tem (ex.: o próprio gerente) e reseta senha esquecida.
+// gera código para quem ainda não tem (ex.: o próprio gerente). Sem senha: só o código.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSessao } from '../../lib/sessao'
 import { mensagemErro, supabase } from '../../lib/supabase'
@@ -22,7 +22,6 @@ export default function Equipe({ onVoltar }: { onVoltar: () => void }) {
   const [desconto, setDesconto] = useState('10')
   const [erro, setErro] = useState('')
   const [destaque, setDestaque] = useState<{ nome: string; codigo: string } | null>(null)
-  const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
 
   const carregar = useCallback(async () => {
@@ -42,7 +41,6 @@ export default function Equipe({ onVoltar }: { onVoltar: () => void }) {
 
   async function executar(acao: () => Promise<void>) {
     setErro('')
-    setAviso('')
     setDestaque(null)
     setEnviando(true)
     try {
@@ -80,15 +78,6 @@ export default function Equipe({ onVoltar }: { onVoltar: () => void }) {
     })
   }
 
-  function resetar(p: Pessoa) {
-    if (!confirm(`Resetar a senha de ${p.nome}? No próximo acesso ela cria uma senha nova.`)) return
-    executar(async () => {
-      const { error } = await supabase.rpc('resetar_senha_vendedor', { p_usuario_id: p.id })
-      if (error) throw error
-      setAviso(`Senha de ${p.nome} resetada. No caixa, ela digita o código e cria uma senha nova.`)
-    })
-  }
-
   return (
     <main className="pagina">
       <header className="topo">
@@ -106,11 +95,10 @@ export default function Equipe({ onVoltar }: { onVoltar: () => void }) {
           <p>Código de <strong>{destaque.nome}</strong>:</p>
           <p className="codigo-grande">{destaque.codigo}</p>
           <p className="suave">
-            Entregue este código. No computador do caixa, a pessoa digita o código e cria a própria senha de 4 números.
+            Entregue este código. No computador do caixa, a pessoa digita o código e confirma o nome — sem senha.
           </p>
         </div>
       )}
-      {aviso && <p className="aviso">{aviso}</p>}
       {erro && <p className="erro">{erro}</p>}
 
       <form className="cartao largo" onSubmit={cadastrar}>
@@ -141,14 +129,7 @@ export default function Equipe({ onVoltar }: { onVoltar: () => void }) {
             </div>
             <div className="acoes-linha">
               {p.codigo_vendedor ? (
-                <>
-                  <span className="codigo">código {p.codigo_vendedor}</span>
-                  {p.ativo && (
-                    <button className="secundario" disabled={enviando} onClick={() => resetar(p)}>
-                      Resetar senha
-                    </button>
-                  )}
-                </>
+                <span className="codigo">código {p.codigo_vendedor}</span>
               ) : (
                 p.ativo && (
                   <button className="secundario" disabled={enviando} onClick={() => gerarCodigo(p)}>

@@ -1,5 +1,7 @@
 -- =============================================================================
--- Teste da migration 3b — terminal (computador-caixa), código de vendedor, PIN no caixa
+-- Teste das migrations 3b + 3d — terminal (computador-caixa), código de vendedor
+-- (sem senha desde a 3d), caixa do dia (abrir sem PIN, fechar com PIN) e
+-- gerente logado autorizando sem PIN.
 -- -----------------------------------------------------------------------------
 -- Como rodar:  npx supabase db query --remote --yes -f supabase/testes/etapa_3b_terminal_vendedor.sql
 --
@@ -142,7 +144,7 @@ begin
         -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
         begin
-            perform public.abrir_caixa(cx1, 0, null);
+            perform public.abrir_caixa(cx1, 0);
             r := r || E'\nFALHOU T11 sem vendedor dentro não deveria abrir caixa';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
@@ -166,131 +168,122 @@ begin
         end;
 
         -- ---------------------------------------------------------------------
-        -- Vendedor entra
+        -- Vendedora se identifica só com o código (3d: sem senha)
         -- ---------------------------------------------------------------------
-        res := public.entrar_operador('0000', '1111');
-        r := r || case when not (res->>'ok')::boolean and res->>'mensagem' = 'Código ou senha incorretos.'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T15 código inexistente: "Código ou senha incorretos."';
+        res := public.identificar_vendedor('0000');
+        r := r || case when not (res->>'ok')::boolean and res->>'mensagem' = 'Código não encontrado.'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T15 código inexistente: "Código não encontrado."';
         -- (códigos sorteados vão de 1000 a 9999, então 0000 nunca existe)
 
-        res := public.entrar_operador(cod, '');
-        r := r || case when (res->>'definir_senha')::boolean
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T16 1º acesso pede para criar senha';
-
-        begin
-            perform public.criar_senha_operador(cod, '12a4');
-            r := r || E'\nFALHOU T17 senha com letra deveria ser recusada';
-        exception when others then
-            r := r || E'\nok     T17 senha precisa ser 4 números';
-        end;
-
-        res := public.criar_senha_operador(cod, '4321');
-        r := r || case when (res->>'ok')::boolean and public.meu_terminal()->'operador'->>'nome' = 'Ana Souza'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T18 Ana cria a senha e já entra';
-
-        begin
-            perform public.criar_senha_operador(cod, '9999');
-            r := r || E'\nFALHOU T19 não deveria trocar senha existente pelo 1º acesso';
-        exception when others then
-            r := r || E'\nok     T19 senha existente não é sobrescrita';
-        end;
-
-        perform public.sair_operador();
-        res := public.entrar_operador(cod, '1111');
-        r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T20 senha errada não entra';
-        res := public.entrar_operador(cod, '4321');
-        r := r || case when (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T21 código + senha certos entram';
+        res := public.identificar_vendedor(cod);
+        r := r || case when (res->>'ok')::boolean and res->>'nome' = 'Ana Souza'
+                         and public.meu_terminal()->'operador'->>'nome' = 'Ana Souza'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T16 Ana digita o código e o caixa mostra o nome dela';
 
         -- ---------------------------------------------------------------------
-        -- Caixa com PIN, venda em nome da Ana
+        -- Caixa do dia: abre sem PIN, fecha com PIN
         -- ---------------------------------------------------------------------
         begin
-            perform public.abrir_caixa(cx1, 100);
-            r := r || E'\nFALHOU T22 abrir caixa sem PIN deveria falhar';
+            perform public.abrir_caixa(cx2, 100);
+            r := r || E'\nFALHOU T17 computador do Caixa 1 não deveria abrir o Caixa 2';
         exception when others then
-            get stacked diagnostics v_hint = pg_exception_hint;
-            r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T22 abrir caixa exige PIN do gerente';
+            r := r || E'\nok     T17 computador só opera o próprio caixa';
         end;
 
-        begin
-            perform public.abrir_caixa(cx2, 100, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
-            r := r || E'\nFALHOU T23 computador do Caixa 1 não deveria abrir o Caixa 2';
-        exception when others then
-            r := r || E'\nok     T23 computador só opera o próprio caixa';
-        end;
-
-        res := public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'Abertura do dia');
-        ses := public.abrir_caixa(cx1, 100, (res->>'autorizacao_id')::uuid);
-        aut_abre := (res->>'autorizacao_id')::uuid;   -- conferido no T36 (o computador não lê autorizacao)
+        ses := public.abrir_caixa(cx1, 100);
         r := r || case when (select aberta_por from public.caixa_sessao where id = ses) = vend
                          and (public.meu_terminal()->>'sessao_id')::uuid = ses
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T24 caixa aberto com PIN, em nome da Ana';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T18 caixa aberto sem PIN, em nome da Ana';
 
         v1 := public.abrir_venda(ses);
         perform public.incluir_item(v1, 'BIQ0001-PRE-M');
         perform public.registrar_pagamento(v1, 'dinheiro', 100);
         perform public.finalizar_venda(v1);
         r := r || case when (select vendedor_id from public.venda where id = v1) = vend
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T25 venda registrada com a Ana como vendedora';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T19 venda registrada com a Ana como vendedora';
+
+        perform public.identificar_vendedor(cod_g);   -- gerente vende com o próprio código
+        v1 := public.abrir_venda(ses);
+        perform public.cancelar_venda(v1, 'desistiu');
+        r := r || case when (select vendedor_id from public.venda where id = v1) = ue_g1
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T20 outro código digitado: a venda é de quem digitou';
 
         begin
             perform public.fechar_caixa(ses, 200);
-            r := r || E'\nFALHOU T26 fechar sem PIN deveria falhar';
+            r := r || E'\nFALHOU T21 fechar sem PIN deveria falhar';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
-            r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T26 fechar caixa exige PIN do gerente';
+            r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T21 fechar caixa exige PIN do gerente';
         end;
-        n := public.fechar_caixa(ses, 200, (public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'Fim do dia')->>'autorizacao_id')::uuid);
+        res := public.autorizar_com_pin(ue_g1, '1234', 'fechar_caixa', 'Fim do dia');
+        aut_abre := (res->>'autorizacao_id')::uuid;   -- conferido no T31 (o computador não lê autorizacao)
+        n := public.fechar_caixa(ses, 200, aut_abre);
         r := r || case when (select status from public.caixa_sessao where id = ses) = 'fechada'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T27 caixa fechado com PIN';
+                         and public.meu_terminal()->'operador' = 'null'::jsonb
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T22 caixa fechado com PIN; computador fica sem ninguém';
+
+        begin
+            perform public.autorizar_como_gerente(emp_a, 'sangria', 'teste no caixa');
+            r := r || E'\nFALHOU T23 no computador do caixa não deveria autorizar sem PIN';
+        exception when others then
+            r := r || E'\nok     T23 no computador do caixa é sempre PIN';
+        end;
 
         -- ---------------------------------------------------------------------
-        -- Bloqueio da senha, reset e desativação
+        -- Gerente logado por e-mail autoriza sem PIN; vendedor não
         -- ---------------------------------------------------------------------
-        perform public.sair_operador();
-        for i in 1..5 loop
-            res := public.entrar_operador(cod, '0000');
-        end loop;
-        r := r || case when res->>'mensagem' like '%Bloqueada por 15 minutos%'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T28 5 senhas erradas bloqueiam por 15 min (' || (res->>'mensagem') || ')';
-        res := public.entrar_operador(cod, '4321');
-        r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T29 bloqueada, nem a senha certa entra';
-
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        perform public.resetar_senha_vendedor(vend);
-        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
-        res := public.entrar_operador(cod, '');
-        r := r || case when (res->>'definir_senha')::boolean
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T30 gerente reseta a senha; Ana cria outra';
+        ses := public.abrir_caixa(cx2, 0);
+        res := public.autorizar_como_gerente(emp_a, 'fechar_caixa', 'Fechando pela retaguarda');
+        n := public.fechar_caixa(ses, 0, (res->>'autorizacao_id')::uuid);
+        r := r || case when (select status from public.caixa_sessao where id = ses) = 'fechada'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T24 gerente logado fecha caixa sem digitar PIN';
+        begin
+            perform public.autorizar_como_gerente(emp_a, 'sangria', '');
+            r := r || E'\nFALHOU T25 sem motivo deveria falhar';
+        exception when others then
+            r := r || E'\nok     T25 autorização do gerente logado exige motivo';
+        end;
 
+        perform set_config('request.jwt.claims', json_build_object('sub', u_v1, 'role', 'authenticated')::text, true);
+        begin
+            perform public.autorizar_como_gerente(emp_a, 'sangria', 'tentativa');
+            r := r || E'\nFALHOU T26 vendedor não deveria autorizar sem PIN';
+        exception when others then
+            r := r || E'\nok     T26 vendedor logado não autoriza sem PIN';
+        end;
+
+        -- ---------------------------------------------------------------------
+        -- Desativação
+        -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', json_build_object('sub', u_g2, 'role', 'authenticated')::text, true);
         select count(*) into n from public.terminal;
-        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T31 gerente B não vê computadores da A';
+        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T27 gerente B não vê computadores da A';
 
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
         perform public.desativar_terminal(cx1);
         perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
         r := r || case when public.meu_terminal() is null
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T32 computador desativado deixa de ser caixa';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T28 computador desativado deixa de ser caixa';
         select count(*) into n from public.estoque_consulta;
-        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T33 computador desativado não lê mais nada';
+        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T29 computador desativado não lê mais nada';
 
         execute 'reset role';
         begin
             insert into public.usuario_empresa (empresa_id, nome, perfil) values (emp_a, 'Sem acesso', 'vendedor');
-            r := r || E'\nFALHOU T34 cadastro sem e-mail e sem código deveria ser recusado';
+            r := r || E'\nFALHOU T30 cadastro sem e-mail e sem código deveria ser recusado';
         exception when check_violation then
-            r := r || E'\nok     T34 toda pessoa tem e-mail ou código';
+            r := r || E'\nok     T30 toda pessoa tem e-mail ou código';
         end;
-        r := r || case when (select solicitante_id from public.autorizacao where id = aut_abre) = vend
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T36 PIN da abertura registrado como pedido da Ana';
+        r := r || case when (select solicitante_id from public.autorizacao where id = aut_abre) = ue_g1
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T31 PIN do fechamento registrado como pedido de quem digitou o código';
 
         execute 'set local role anon';
         begin
-            perform public.entrar_operador(cod, '4321');
-            r := r || E'\nFALHOU T35 não logado não deveria chamar entrar_operador';
+            perform public.identificar_vendedor(cod);
+            r := r || E'\nFALHOU T32 não logado não deveria chamar identificar_vendedor';
         exception when insufficient_privilege then
-            r := r || E'\nok     T35 sem login de computador, ninguém entra por código';
+            r := r || E'\nok     T32 sem login de computador, ninguém entra por código';
         end;
         execute 'reset role';
 

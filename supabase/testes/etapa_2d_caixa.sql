@@ -70,20 +70,20 @@ begin
             r := r || E'\nok     T02 vendedor não cadastra caixa';
         end;
 
-        ses := public.abrir_caixa(cx1, 100, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+        ses := public.abrir_caixa(cx1, 100);
         r := r || case when (select numero from public.caixa_sessao where id = ses) = 1
                          and (select status from public.caixa_sessao where id = ses) = 'aberta'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T03 vendedor abre o Caixa 1 (sessão nº 1)';
 
         begin
-            perform public.abrir_caixa(cx1, 50, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+            perform public.abrir_caixa(cx1, 50);
             r := r || E'\nFALHOU T04 caixa já aberto não deveria abrir de novo';
         exception when others then
             r := r || E'\nok     T04 terminal só tem uma sessão aberta';
         end;
 
         begin
-            perform public.abrir_caixa(cx2, -10, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+            perform public.abrir_caixa(cx2, -10);
             r := r || E'\nFALHOU T05 troco negativo deveria ser recusado';
         exception when others then
             r := r || E'\nok     T05 troco inicial negativo recusado';
@@ -204,7 +204,7 @@ begin
         r := r || case when n = 2 and v_num = 1 then E'\nok     ' else E'\nFALHOU ' end
                || 'T21 histórico: 2 fechamentos, o vigente sem diferença';
 
-        ses2 := public.abrir_caixa(cx1, 0, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+        ses2 := public.abrir_caixa(cx1, 0);
         res := public.autorizar_com_pin(ue_g1, '1234', 'reabrir_caixa', 'teste');
         begin
             perform public.reabrir_caixa(ses, (res->>'autorizacao_id')::uuid);
@@ -231,7 +231,7 @@ begin
         r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T25 gerente B não vê caixas da A';
 
         begin
-            perform public.abrir_caixa(cx2, 10, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+            perform public.abrir_caixa(cx2, 10);
             r := r || E'\nFALHOU T26 gerente B não deveria abrir caixa da A';
         exception when others then
             r := r || E'\nok     T26 gerente B não abre caixa da A';

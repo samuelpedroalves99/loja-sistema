@@ -2341,42 +2341,6 @@ export type Database = {
           },
         ]
       }
-      vendedor_senha: {
-        Row: {
-          atualizado_em: string | null
-          bloqueado_ate: string | null
-          criado_em: string
-          erros_seguidos: number
-          senha_hash: string
-          usuario_empresa_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          atualizado_em?: string | null
-          bloqueado_ate?: string | null
-          criado_em?: string
-          erros_seguidos?: number
-          senha_hash: string
-          usuario_empresa_id: string
-        }
-        Update: {
-          atualizado_em?: string | null
-          bloqueado_ate?: string | null
-          criado_em?: string
-          erros_seguidos?: number
-          senha_hash?: string
-          usuario_empresa_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "vendedor_senha_usuario_empresa_id_fkey"
-            columns: ["usuario_empresa_id"]
-            isOneToOne: true
-            referencedRelation: "usuario_empresa"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
     }
     Views: {
       estoque_consulta: {
@@ -2525,11 +2489,7 @@ export type Database = {
         Returns: string
       }
       abrir_caixa: {
-        Args: {
-          p_autorizacao_id?: string
-          p_caixa_id: string
-          p_valor_abertura: number
-        }
+        Args: { p_caixa_id: string; p_valor_abertura: number }
         Returns: string
       }
       abrir_venda: {
@@ -2597,6 +2557,16 @@ export type Database = {
           p_gerente_id: string
           p_motivo: string
           p_pin: string
+        }
+        Returns: Json
+      }
+      autorizar_como_gerente: {
+        Args: {
+          p_acao: string
+          p_documento_id?: string
+          p_documento_tipo?: string
+          p_empresa_id: string
+          p_motivo: string
         }
         Returns: Json
       }
@@ -2674,10 +2644,6 @@ export type Database = {
         }
         Returns: string
       }
-      criar_senha_operador: {
-        Args: { p_codigo: string; p_senha: string }
-        Returns: Json
-      }
       custo_vigente: { Args: { p_produto_id: string }; Returns: number }
       definir_grade: {
         Args: { p_categoria_id: string; p_tamanho_ids: string[] }
@@ -2697,10 +2663,6 @@ export type Database = {
       empresas_do_usuario: {
         Args: Record<PropertyKey, never>
         Returns: string[]
-      }
-      entrar_operador: {
-        Args: { p_codigo: string; p_senha: string }
-        Returns: Json
       }
       fechar_caixa: {
         Args: {
@@ -2723,6 +2685,7 @@ export type Database = {
         }
         Returns: number
       }
+      identificar_vendedor: { Args: { p_codigo: string }; Returns: Json }
       incluir_item: {
         Args: {
           p_autorizacao_sem_saldo?: string
@@ -2817,10 +2780,6 @@ export type Database = {
           p_valor: number
         }
         Returns: string
-      }
-      resetar_senha_vendedor: {
-        Args: { p_usuario_id: string }
-        Returns: undefined
       }
       sair_operador: { Args: Record<PropertyKey, never>; Returns: undefined }
       saldo_sku: {

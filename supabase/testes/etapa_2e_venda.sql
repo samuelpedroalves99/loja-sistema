@@ -99,7 +99,7 @@ begin
             r := r || E'\nok     T02 sem caixa não há venda';
         end;
 
-        ses := public.abrir_caixa(cx1, 100, (public.autorizar_com_pin(ue_g1, '1234', 'abrir_caixa', 'teste')->>'autorizacao_id')::uuid);
+        ses := public.abrir_caixa(cx1, 100);
         v1  := public.abrir_venda(ses, 'instagram', cli);
         r := r || case when (select numero = 1 and status = 'aberta' and vendedor_id = ue_v1 from public.venda where id = v1)
                        then E'\nok     ' else E'\nFALHOU ' end || 'T03 venda nº 1 aberta, vendedor = quem está logado';

@@ -85,7 +85,6 @@ select { font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); 
   background: var(--primaria); color: var(--primaria-texto); padding: 0.5rem 1rem; font-size: 0.9rem;
 }
 .barra-caixa .link { color: var(--primaria-texto); }
-.rodape-caixa { text-align: center; margin: -3rem 0 1rem; }
 .centro-baixo { display: grid; place-items: center; padding: 1rem 0; }
 
 .cartao.largo { max-width: none; margin-top: 1.5rem; }
@@ -102,3 +101,11 @@ select { font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); 
 .linha.inativo { opacity: 0.55; }
 .acoes-linha { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .codigo { font-weight: 700; color: var(--texto) !important; font-size: 1rem !important; }
+
+/* ---- Etapa 3d: caixa do dia ---- */
+.rodape { text-align: center; margin-top: 2rem; }
+.bloco.grande { min-height: 160px; font-size: 1.4rem; }
+.selo { padding: 0.35rem 0.8rem; border-radius: 999px; font-weight: 800; font-size: 0.85rem; background: var(--borda); color: var(--suave); }
+.selo.aberto { background: var(--primaria); color: var(--primaria-texto); }
+.pop { text-align: center; }
+.nome-grande { font-size: 2.2rem; font-weight: 800; color: var(--primaria); }

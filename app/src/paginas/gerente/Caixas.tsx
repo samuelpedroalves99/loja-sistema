@@ -66,7 +66,7 @@ export default function Caixas({ onVoltar }: { onVoltar: () => void }) {
     const jaTem = terminais.some((t) => t.caixa_id === cx.id)
     const texto =
       `Transformar ESTE computador no ${cx.nome}?\n\n` +
-      'Depois disso ele abre direto no caixa (vendedores entram com código e senha) e você sai do seu login aqui.' +
+      'Depois disso ele abre direto no caixa (vendedores só digitam o código) e você sai do seu login aqui.' +
       (jaTem ? `\n\nO computador que hoje é o ${cx.nome} deixa de funcionar como caixa.` : '')
     if (!confirm(texto)) return
     executar(async () => {
