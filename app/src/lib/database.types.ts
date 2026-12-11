@@ -2608,6 +2608,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      conferir_meu_pin: {
+        Args: { p_empresa_id: string; p_pin: string }
+        Returns: Json
+      }
       consumir_autorizacao: {
         Args: {
           p_acao: string

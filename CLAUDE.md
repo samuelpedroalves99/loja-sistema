@@ -96,6 +96,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - `usuario_atual(empresa)` é o ponto único de identidade: no terminal devolve o **operador** (sem operador → hint `operador_obrigatorio`). Tudo fica em nome de quem está operando.
 - O terminal só opera **o próprio caixa** (`validar_caixa_do_terminal` em abrir/fechar caixa e abrir venda). **Pendência:** sangria, suprimento e reabertura feitas no terminal ainda não conferem o caixa (só importa com 2+ PCs).
 - Risco aceito: quem souber o código de uma colega pode vender em nome dela (afeta só a atribuição da venda, não dinheiro nem estoque).
+- **Área do gerente no PC do caixa:** o login do gerente (e-mail) fica guardado; para entrar basta o PIN (`conferir_meu_pin`: só o próprio gerente, mesmas regras de erro/bloqueio, não grava autorização). "Voltar ao caixa" só tranca a tela; "Sair" desloga de vez.
 - Login anônimo ligado no `loja-dev` (Authentication → Sign In / Providers → Allow anonymous sign-ins). Em produção, ligar também.
 - No app há **dois clientes Supabase** (`app/src/lib/supabase.ts`): `supabase` (pessoa, e-mail) e `supabaseCaixa` (computador, `storageKey: 'loja.caixa'`). Assim o gerente entra e sai no PC do caixa sem desligar o caixa.
 
@@ -213,7 +214,7 @@ npm run lint         # verificador de código
 - [x] Etapa 3b — acesso por computador-caixa + código de vendedor; PIN para abrir/fechar caixa. Migration `20261210220815_terminal_codigo_vendedor.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `supabase/testes/etapa_3b_terminal_vendedor.sql`: 36/36 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35, 2f 24 — todos ok, com a loja real Shop Be no banco).
 - [x] Etapa 3c — telas de acesso e caixa (sem migration). Gerente: Meu PIN, Equipe (cadastrar vendedor, gerar código), Caixas (criar caixa, "usar este computador", desligar computador). Caixa: teclado de código/senha (1º acesso cria senha), abrir/fechar com PIN, trocar vendedor, "Área do gerente" sem desligar o caixa. Login anônimo ligado no `loja-dev`. Testado pelo Samuel na Shop Be: tudo funcionou.
 - [x] Etapa 3d — acesso simplificado (feedback: estava burocrático). Sem senha de vendedor (só código + pop-up com o nome), caixa do dia (abrir sem PIN, fechar com PIN), gerente logado autoriza sem PIN. Migration `20261211140730_acesso_simplificado.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste `etapa_3b_terminal_vendedor.sql` reescrito: 32/32 ok (2a 32, 2b 36, 2c 31, 2d 27, 2e 35, 2f 24 — todos ok).
-- [ ] **Incômodo relatado no teste da 3d:** no PC do caixa, "Voltar ao caixa" desloga o gerente (proposital: não deixar o login dele aberto na loja); voltar à área do gerente pede e-mail e senha toda vez. Decidir formato mais leve.
+- [x] Ajuste da 3d — gerente volta à área dele no PC do caixa **só com o PIN** (login fica guardado; `conferir_meu_pin`). Migration `20261211141826_gerente_volta_com_pin.sql` **aplicada no `loja-dev`** em 2026-12-11. Teste 3b: 36/36 ok (demais todos ok).
 - [ ] Próxima: Etapa 3e — PDV visual (código da vendedora no início da venda, bipar, desconto, pagamento, finalizar) e consulta de estoque no caixa.
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 

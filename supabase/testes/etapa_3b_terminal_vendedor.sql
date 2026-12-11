@@ -254,6 +254,32 @@ begin
         end;
 
         -- ---------------------------------------------------------------------
+        -- Gerente volta à área dele no PC do caixa só com o PIN (conferir_meu_pin)
+        -- ---------------------------------------------------------------------
+        begin
+            perform public.conferir_meu_pin(emp_a, '1234');   -- ainda como vendedor com e-mail
+            r := r || E'\nFALHOU T33 vendedor não deveria usar conferir_meu_pin';
+        exception when others then
+            r := r || E'\nok     T33 só gerente confere o próprio PIN';
+        end;
+
+        perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
+        res := public.conferir_meu_pin(emp_a, '9999');
+        r := r || case when not (res->>'ok')::boolean and res->>'mensagem' like 'PIN incorreto%'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T34 PIN errado não destrava a área do gerente';
+        res := public.conferir_meu_pin(emp_a, '1234');
+        r := r || case when (res->>'ok')::boolean
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T35 PIN certo destrava a área do gerente';
+
+        perform set_config('request.jwt.claims', json_build_object('sub', u_t, 'role', 'authenticated', 'is_anonymous', true)::text, true);
+        begin
+            perform public.conferir_meu_pin(emp_a, '1234');
+            r := r || E'\nFALHOU T36 computador do caixa não deveria conferir PIN de gerente';
+        exception when others then
+            r := r || E'\nok     T36 login do computador não destrava a área do gerente';
+        end;
+
+        -- ---------------------------------------------------------------------
         -- Desativação
         -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', json_build_object('sub', u_g2, 'role', 'authenticated')::text, true);

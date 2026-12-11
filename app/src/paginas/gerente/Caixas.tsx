@@ -10,7 +10,7 @@ type Terminal = { caixa_id: string; criado_em: string }
 type Local = { id: string; nome: string }
 
 export default function Caixas({ onVoltar }: { onVoltar: () => void }) {
-  const { atual, sair } = useSessao()
+  const { atual } = useSessao()
   const { terminal: esteComputador, ativarEsteComputador } = useCaixa()
   const empresaId = atual!.empresa_id
   const [caixas, setCaixas] = useState<Caixa[]>([])
@@ -66,12 +66,11 @@ export default function Caixas({ onVoltar }: { onVoltar: () => void }) {
     const jaTem = terminais.some((t) => t.caixa_id === cx.id)
     const texto =
       `Transformar ESTE computador no ${cx.nome}?\n\n` +
-      'Depois disso ele abre direto no caixa (vendedores só digitam o código) e você sai do seu login aqui.' +
+      'Depois disso ele abre direto no caixa (vendedores só digitam o código). Para voltar à área do gerente aqui, basta o seu PIN.' +
       (jaTem ? `\n\nO computador que hoje é o ${cx.nome} deixa de funcionar como caixa.` : '')
     if (!confirm(texto)) return
     executar(async () => {
       await ativarEsteComputador(cx.id)
-      await sair() // não deixa o login do gerente aberto no computador da loja
     })
   }
 
