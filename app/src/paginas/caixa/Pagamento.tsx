@@ -1,6 +1,7 @@
 // Pagamento da venda: botões grandes por forma, valor sugerido = o que falta.
 // Pode misturar formas (ex.: parte no Pix, parte no dinheiro). Troco só em dinheiro.
 // Quando o que foi pago fecha o total, "Finalizar venda" baixa o estoque (no banco).
+// Crédito de troca: acha pelo código (8 letras/números) ou pelo telefone da cliente.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { lerReais, reais, reaisCampo } from '../../lib/formato'
 import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
@@ -13,7 +14,9 @@ const FORMAS = [
   { valor: 'debito', nome: 'Débito', icone: '💳' },
   { valor: 'credito', nome: 'Crédito', icone: '💳' },
   { valor: 'link', nome: 'Link de pagamento', icone: '🔗' },
+  { valor: 'credito_loja', nome: 'Crédito de troca', icone: '🎟️' },
 ]
+type Vale = { vale_id: string; codigo: string; cliente: string; saldo: number; validade: string; vencido: boolean }
 const nomeForma = (f: string) => FORMAS.find((x) => x.valor === f)?.nome ?? f
 
 type Props = {
@@ -33,6 +36,9 @@ export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar,
   const [maxParcelas, setMaxParcelas] = useState(12)
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [buscaVale, setBuscaVale] = useState('')
+  const [vales, setVales] = useState<Vale[] | null>(null)
+  const [vale, setVale] = useState<Vale | null>(null)
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabaseCaixa
@@ -63,7 +69,27 @@ export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar,
     setErro('')
     setForma(f)
     setParcelas(1)
+    setVale(null)
+    setVales(null)
+    setBuscaVale('')
     setValorTexto(reaisCampo(falta))
+  }
+
+  async function procurarVale(e: FormEvent) {
+    e.preventDefault()
+    setErro('')
+    const t = buscaVale.trim().toUpperCase()
+    const tel = t.replace(/\D/g, '')
+    const q = supabaseCaixa.from('vale_saldo').select('vale_id, codigo, cliente, saldo, validade, vencido').eq('empresa_id', empresaId)
+    const { data, error } = tel.length >= 10 && tel.length === t.replace(/[\s()-]/g, '').length ? await q.eq('telefone', tel) : await q.eq('codigo', t)
+    if (error) return setErro(mensagemErro(error))
+    const lista = ((data ?? []) as Vale[]).map((v) => ({ ...v, saldo: Number(v.saldo) })).filter((v) => v.saldo > 0)
+    setVales(lista)
+  }
+
+  function usarVale(v: Vale) {
+    setVale(v)
+    setValorTexto(reaisCampo(Math.min(v.saldo, falta)))
   }
 
   async function registrar(e: FormEvent) {
@@ -78,6 +104,7 @@ export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar,
         p_forma: forma!,
         p_valor: valor,
         p_parcelas: parcelas,
+        p_vale_id: forma === 'credito_loja' ? vale?.vale_id : undefined,
       })
       if (error) throw error
       setForma(null)
@@ -179,10 +206,44 @@ export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar,
         </section>
       )}
 
-      {forma && (
+      {forma === 'credito_loja' && !vale && (
+        <div className="centro-baixo">
+          <form className="cartao" onSubmit={procurarVale}>
+            <h1>Crédito de troca</h1>
+            <label>
+              Código do crédito ou telefone da cliente
+              <input autoFocus value={buscaVale} onChange={(e) => setBuscaVale(e.target.value)} placeholder="Ex.: K7MP2QXA ou 11999999999" />
+            </label>
+            <button className="primario">Procurar</button>
+            {vales?.length === 0 && <p className="erro">Nenhum crédito com saldo encontrado.</p>}
+            {vales?.map((v) => (
+              <button key={v.vale_id} type="button" className="opcao" disabled={v.vencido} onClick={() => usarVale(v)}>
+                <div className="coluna">
+                  <strong>{v.cliente} · {v.codigo}</strong>
+                  <span>
+                    {v.vencido ? 'VENCIDO em ' : 'válido até '}
+                    {new Date(v.validade + 'T12:00:00').toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+                <strong>{reais(v.saldo)}</strong>
+              </button>
+            ))}
+            <button type="button" className="link" onClick={() => setForma(null)}>
+              Escolher outra forma
+            </button>
+          </form>
+        </div>
+      )}
+
+      {forma && (forma !== 'credito_loja' || vale) && (
         <div className="centro-baixo">
           <form className="cartao" onSubmit={registrar}>
             <h1>{nomeForma(forma)}</h1>
+            {vale && (
+              <p>
+                {vale.cliente} · {vale.codigo} · saldo {reais(vale.saldo)}
+              </p>
+            )}
             <label>
               {forma === 'dinheiro' ? 'Quanto a cliente entregou?' : 'Valor'}
               <input inputMode="decimal" autoFocus value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} onFocus={(e) => e.target.select()} />

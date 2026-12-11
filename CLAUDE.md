@@ -219,7 +219,9 @@ npm run lint         # verificador de código
 - Dados de demonstração gravados na Shop Be por `supabase/dados/demo_shopbe.sql` (4 produtos, 14 SKUs, 3 peças cada) em 2026-12-11.
 - [x] Etapa 3f — cadastro de produtos pelo gerente (sem migration). Produtos e preços: lista com preço/custo, novo produto (categoria → descrição → cores → tamanhos da grade → preço/custo), detalhe (preço com margem, grade cor × tamanho com saldo/código/EAN, ativar/desativar SKU, novas combinações, descrição, tirar de linha), categorias com grade, cores. Entrada de mercadoria: rascunho → grade de quantidades por produto → finalizar; cancelar = estorno. Testado pelo Samuel: tudo ok.
 - Fora por enquanto: fornecedor, coleção, código de barras de fábrica e impressão de etiquetas.
-- [ ] Próxima (a decidir): troca/crédito de troca no caixa (inclui pagar com `credito_loja`), cliente na venda, painel do gerente, etiquetas.
+- [x] Etapa 3g — troca no caixa (sem migration). Código de quem troca → nº da venda → peças (qtd, estoque/avaria, valor efetivamente pago) → cliente (telefone acha cadastro; senão nome) → motivo → PIN; fora do prazo pede liberação. Comprovante do crédito com Imprimir e **Enviar no WhatsApp** (link `wa.me` com mensagem pronta; abre o WhatsApp do PC da loja, sem API). Pagamento com **Crédito de troca** por código ou telefone. Testado pelo Samuel: troca ok (WhatsApp entrou depois do teste).
+- [ ] Próxima: **histórico de vendas para as vendedoras** (achar venda sem o número: por data, cliente, vendedora, valor; ver detalhes e reimprimir/enviar comprovante).
+- [ ] Depois (a decidir): cliente na venda, painel do gerente, etiquetas.
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 
 ### Visão do produto

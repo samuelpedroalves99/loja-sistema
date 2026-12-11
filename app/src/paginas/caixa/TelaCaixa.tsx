@@ -10,10 +10,11 @@ import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
 import { lerReais, reais } from '../../lib/formato'
 import Estoque from './Estoque'
 import Venda from './Venda'
+import Troca from './Troca'
 
 type Modo =
   | 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
-  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque'
+  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque' | 'troca'
 
 type EmEspera = { id: string; numero: number; total: number; vendedor_id: string; vendedor: string }
 
@@ -128,6 +129,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     )
   }
   if (modo === 'estoque') return <Estoque onVoltar={() => setModo('menu')} />
+  if (modo === 'troca') return <Troca onVoltar={() => setModo('menu')} />
 
   async function fechar(autorizacaoId: string) {
     setErro('')
@@ -179,6 +181,11 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
           <button className="bloco grande" onClick={() => comecar('estoque')}>
             <span className="icone">🔎</span>
             Consultar estoque
+          </button>
+          <button className="bloco grande" onClick={() => comecar('troca')}>
+            <span className="icone">🔄</span>
+            Troca
+            <small>gera crédito para a cliente</small>
           </button>
           <button className="bloco" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')}>
             Fechar caixa

@@ -197,3 +197,14 @@ h2 { font-size: 1.15rem; margin: 0.75rem 0 0; }
 .tabela-grade td small { display: block; color: var(--suave); font-size: 0.72rem; }
 .tabela-grade td.inativo { opacity: 0.45; }
 .tabela-grade .campo-qtd { width: 4rem; font-size: 1.1rem; padding: 0.5rem; }
+
+/* ---- Etapa 3g: troca ---- */
+.contador { display: flex; align-items: center; gap: 0.6rem; }
+.contador strong { min-width: 1.5rem; text-align: center; font-size: 1.3rem; }
+.contador .mini { font-size: 1.2rem; padding: 0.3rem 0.8rem; }
+.comprovante { text-align: center; }
+@media print {
+  .nao-imprimir { display: none !important; }
+  body { background: #fff; }
+  .comprovante { border: 1px dashed #000; }
+}
