@@ -208,3 +208,18 @@ h2 { font-size: 1.15rem; margin: 0.75rem 0 0; }
   body { background: #fff; }
   .comprovante { border: 1px dashed #000; }
 }
+
+/* ---- Etapa 3h: histórico de vendas ---- */
+.filtros { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
+.filtros .cresce { flex: 1; min-width: 240px; }
+.filtros input, .filtros select { width: 100%; }
+.tabela-cupom { width: 100%; border-collapse: collapse; }
+.tabela-cupom td { padding: 0.45rem 0; border-bottom: 1px dashed var(--borda); vertical-align: top; }
+.tabela-cupom td small { display: block; color: var(--suave); font-size: 0.82rem; }
+.tabela-cupom .num { text-align: right; white-space: nowrap; }
+.tabela-cupom tr.cancelado { opacity: 0.45; text-decoration: line-through; }
+.tabela-cupom .total-linha td { font-weight: 800; font-size: 1.2rem; border-bottom: 2px solid var(--texto); }
+@media print {
+  .comprovante-venda { border: 0; padding: 0; }
+  .barra-caixa { display: none !important; }
+}

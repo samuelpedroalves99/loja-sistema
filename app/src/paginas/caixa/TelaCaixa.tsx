@@ -11,10 +11,11 @@ import { lerReais, reais } from '../../lib/formato'
 import Estoque from './Estoque'
 import Venda from './Venda'
 import Troca from './Troca'
+import Historico from './Historico'
 
 type Modo =
   | 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
-  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque' | 'troca'
+  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
 
 type EmEspera = { id: string; numero: number; total: number; vendedor_id: string; vendedor: string }
 
@@ -26,6 +27,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const [aviso, setAviso] = useState('')
   const [venda, setVenda] = useState<{ id: string; vendedor: string } | null>(null)
   const [retomar, setRetomar] = useState<EmEspera | null>(null)
+  const [trocaNumero, setTrocaNumero] = useState<number | undefined>(undefined)
   const [emEspera, setEmEspera] = useState<EmEspera[]>([])
   const sessaoId = terminal?.sessao_id
 
@@ -129,7 +131,26 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     )
   }
   if (modo === 'estoque') return <Estoque onVoltar={() => setModo('menu')} />
-  if (modo === 'troca') return <Troca onVoltar={() => setModo('menu')} />
+  if (modo === 'troca')
+    return (
+      <Troca
+        numeroInicial={trocaNumero}
+        onVoltar={() => {
+          setTrocaNumero(undefined)
+          setModo('menu')
+        }}
+      />
+    )
+  if (modo === 'historico')
+    return (
+      <Historico
+        onVoltar={() => setModo('menu')}
+        onTrocar={(n) => {
+          setTrocaNumero(n)
+          setModo('troca')
+        }}
+      />
+    )
 
   async function fechar(autorizacaoId: string) {
     setErro('')
@@ -186,6 +207,11 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
             <span className="icone">🔄</span>
             Troca
             <small>gera crédito para a cliente</small>
+          </button>
+          <button className="bloco grande" onClick={() => comecar('historico')}>
+            <span className="icone">🧾</span>
+            Vendas
+            <small>histórico e comprovantes</small>
           </button>
           <button className="bloco" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')}>
             Fechar caixa

@@ -25,10 +25,10 @@ type Escolha = { qtd: number; destino: 'estoque' | 'avaria' }
 type Passo = 'codigo' | 'venda' | 'pecas' | 'cliente' | 'motivo' | 'pin' | 'fora-prazo' | 'pronto'
 type Resultado = { numero: number; valor: number; vale_codigo: string; validade: string; cliente: string; telefone: string }
 
-export default function Troca({ onVoltar }: { onVoltar: () => void }) {
+export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => void; numeroInicial?: number }) {
   const { terminal } = useCaixa()
   const [passo, setPasso] = useState<Passo>('codigo')
-  const [numero, setNumero] = useState('')
+  const [numero, setNumero] = useState(numeroInicial ? String(numeroInicial) : '')
   const [venda, setVenda] = useState<VendaT | null>(null)
   const [itens, setItens] = useState<ItemT[]>([])
   const [skus, setSkus] = useState<Map<string, SkuInfo>>(new Map())
@@ -46,10 +46,10 @@ export default function Troca({ onVoltar }: { onVoltar: () => void }) {
 
   if (!terminal) return null
 
-  async function buscarVenda(e: FormEvent) {
-    e.preventDefault()
+  async function buscarVenda(e?: FormEvent, numeroDireto?: number) {
+    e?.preventDefault()
     setErro('')
-    const n = parseInt(numero)
+    const n = numeroDireto ?? parseInt(numero)
     if (!n) return setErro('Digite o número da venda.')
     setOcupado(true)
     try {
@@ -177,7 +177,14 @@ export default function Troca({ onVoltar }: { onVoltar: () => void }) {
       <main className="pagina">
         {cabecalho}
         <div className="centro-baixo">
-          <IdentificarVendedor titulo="Quem está fazendo a troca?" onIdentificado={() => setPasso('venda')} onCancelar={onVoltar} />
+          <IdentificarVendedor
+            titulo="Quem está fazendo a troca?"
+            onIdentificado={() => {
+              setPasso('venda')
+              if (numeroInicial) buscarVenda(undefined, numeroInicial)
+            }}
+            onCancelar={onVoltar}
+          />
         </div>
       </main>
     )
