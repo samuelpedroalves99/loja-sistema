@@ -36,3 +36,8 @@ export function mensagemErro(erro: unknown): string {
   }
   return traducoes[msg] ?? msg
 }
+
+// Dica que o banco manda junto com o erro (ex.: 'sem_saldo', 'desconto_acima_limite').
+export function hintErro(erro: unknown): string | undefined {
+  return (erro as { hint?: string } | null)?.hint ?? undefined
+}

@@ -109,3 +109,66 @@ select { font: inherit; padding: 0.8rem 0.9rem; border: 1px solid var(--borda); 
 .selo.aberto { background: var(--primaria); color: var(--primaria-texto); }
 .pop { text-align: center; }
 .nome-grande { font-size: 2.2rem; font-weight: 800; color: var(--primaria); }
+
+/* ---- Etapa 3e: PDV ---- */
+.icone { font-size: 2.2rem; line-height: 1; }
+.bloco.principal { background: var(--primaria); color: var(--primaria-texto); border: 0; }
+.bloco.principal small { color: color-mix(in srgb, var(--primaria-texto) 80%, transparent); }
+.mini { font-size: 0.85rem; padding: 0.35rem 0.6rem; background: var(--cartao); border: 1px solid var(--borda); color: var(--texto); border-radius: 8px; }
+.perigo { color: var(--erro) !important; }
+.vazio { color: var(--suave); text-align: center; padding: 2rem 0; }
+.linha-form { display: flex; gap: 0.5rem; }
+.linha-form input { flex: 1; }
+.alternar { display: flex; border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; background: var(--cartao); }
+.alternar button { border: 0; border-radius: 0; background: none; padding: 0.55rem 0.9rem; font-weight: 700; color: var(--suave); }
+.alternar button.ativo { background: var(--primaria); color: var(--primaria-texto); }
+.opcao strong { color: var(--texto); }
+
+.pdv { max-width: 1280px; margin: 0 auto; padding: 1rem; }
+.pdv-corpo { display: grid; grid-template-columns: 1fr 340px; gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .pdv-corpo { grid-template-columns: 1fr; } }
+.bipar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.campo-codigo { flex: 1; font-size: 1.3rem; padding: 1rem; }
+.campo-qtd { width: 4.5rem; text-align: center; font-size: 1.3rem; }
+.itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.itens li {
+  display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 0.25rem 0.75rem; align-items: center;
+  background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 0.75rem 0.9rem;
+}
+.itens li.cancelado { opacity: 0.45; text-decoration: line-through; }
+.itens .seq { font-weight: 800; color: var(--suave); text-align: center; }
+.itens .desc { display: flex; flex-direction: column; }
+.itens .desc span { color: var(--suave); font-size: 0.85rem; }
+.itens .valores { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.9rem; }
+.itens .valores strong { font-size: 1.1rem; }
+.itens .acoes-item { grid-column: 2 / 4; display: flex; gap: 0.4rem; justify-content: flex-end; }
+.desc-valor { color: var(--erro); }
+.pdv-resumo {
+  position: sticky; top: 1rem; background: var(--cartao); border: 1px solid var(--borda); border-radius: 16px;
+  padding: 1.25rem; display: flex; flex-direction: column; gap: 0.6rem;
+}
+.resumo-linhas p { display: flex; justify-content: space-between; margin: 0.2rem 0; }
+.total-rotulo { color: var(--suave); font-weight: 700; margin-top: 0.5rem; }
+.total { font-size: 2.6rem; font-weight: 800; margin: 0 0 0.5rem; }
+.pagar { font-size: 1.4rem; padding: 1.2rem; }
+
+.placar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+.placar > div { background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; }
+.placar span { color: var(--suave); font-weight: 600; }
+.placar strong { font-size: 1.7rem; }
+.destaque-falta { border-color: var(--erro) !important; }
+.destaque-falta strong { color: var(--erro); }
+.destaque-ok { border-color: var(--primaria) !important; }
+.destaque-ok strong { color: var(--primaria); }
+.formas { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+.finalizar { font-size: 1.5rem; padding: 1.3rem 3rem; }
+
+.produto { max-width: none; gap: 0.6rem; }
+.produto-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.preco { font-size: 1.3rem; color: var(--primaria); }
+.grade { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.grade-cor { min-width: 6rem; font-weight: 700; }
+.chip { border: 1px solid var(--borda); border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.95rem; }
+.chip b { color: var(--primaria); margin-left: 0.2rem; }
+.chip.zerado { opacity: 0.45; }
+.chip.zerado b { color: var(--erro); }

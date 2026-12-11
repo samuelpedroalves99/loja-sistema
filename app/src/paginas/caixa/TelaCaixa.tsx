@@ -1,20 +1,21 @@
 // Tela do computador do caixa. Sem login de vendedora: o caixa é do dia.
 // Caixa fechado → Abrir caixa: código de quem abre + troco (sem PIN).
-// Caixa aberto  → Vender / Consultar estoque (Etapa 3e) / Fechar caixa (contado + PIN do gerente).
-import { useState, type FormEvent } from 'react'
+// Caixa aberto  → Vender (código da vendedora → venda) / vendas em espera / Consultar estoque /
+//                 Fechar caixa (contado + PIN do gerente).
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import IdentificarVendedor from '../../componentes/IdentificarVendedor'
 import PinGerente from '../../componentes/PinGerente'
 import { useCaixa } from '../../lib/caixa'
 import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
+import { lerReais, reais } from '../../lib/formato'
+import Estoque from './Estoque'
+import Venda from './Venda'
 
-type Modo = 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
+type Modo =
+  | 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
+  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque'
 
-// "150,50" → 150.5 ; vazio/inválido → NaN
-function lerReais(texto: string) {
-  const t = texto.trim().replace(/\./g, '').replace(',', '.')
-  return t === '' ? NaN : Number(t)
-}
-const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+type EmEspera = { id: string; numero: number; total: number; vendedor_id: string; vendedor: string }
 
 export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void }) {
   const { terminal, recarregar } = useCaixa()
@@ -22,6 +23,31 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const [valorTexto, setValorTexto] = useState('')
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
+  const [venda, setVenda] = useState<{ id: string; vendedor: string } | null>(null)
+  const [retomar, setRetomar] = useState<EmEspera | null>(null)
+  const [emEspera, setEmEspera] = useState<EmEspera[]>([])
+  const sessaoId = terminal?.sessao_id
+
+  // Vendas abertas neste caixa (em espera)
+  const carregarEspera = useCallback(async () => {
+    if (!sessaoId) return setEmEspera([])
+    const { data } = await supabaseCaixa
+      .from('venda')
+      .select('id, numero, total, vendedor_id')
+      .eq('sessao_id', sessaoId)
+      .eq('status', 'aberta')
+      .order('numero')
+    const lista = data ?? []
+    const { data: pessoas } = await supabaseCaixa
+      .from('usuario_empresa')
+      .select('id, nome')
+      .in('id', [...new Set(lista.map((v) => v.vendedor_id))])
+    setEmEspera(lista.map((v) => ({ ...v, total: Number(v.total), vendedor: pessoas?.find((p) => p.id === v.vendedor_id)?.nome ?? '' })))
+  }, [sessaoId])
+
+  useEffect(() => {
+    if (modo === 'menu') carregarEspera()
+  }, [modo, carregarEspera])
 
   if (!terminal) return null
   const t = terminal
@@ -57,6 +83,51 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     }
     await recarregar()
   }
+
+  async function novaVenda(nome: string) {
+    setErro('')
+    try {
+      const { data, error } = await supabaseCaixa.rpc('abrir_venda', { p_sessao_id: t.sessao_id! })
+      if (error) throw error
+      setVenda({ id: data as string, vendedor: nome })
+      setModo('venda')
+    } catch (err) {
+      setErro(mensagemErro(err))
+      setModo('menu')
+    }
+  }
+
+  function abrirEmEspera(v: EmEspera) {
+    if (t.operador?.id === v.vendedor_id) {
+      setVenda({ id: v.id, vendedor: v.vendedor })
+      setModo('venda')
+    } else {
+      setRetomar(v)
+      setModo('retomar-codigo')
+    }
+  }
+
+  async function sairDaVenda() {
+    setVenda(null)
+    setModo('menu')
+    await recarregar()
+  }
+
+  if (modo === 'venda' && venda) {
+    return (
+      <Venda
+        key={venda.id}
+        vendaId={venda.id}
+        vendedorNome={venda.vendedor}
+        onSair={sairDaVenda}
+        onNovaVenda={() => {
+          setVenda(null)
+          setModo('vender-codigo')
+        }}
+      />
+    )
+  }
+  if (modo === 'estoque') return <Estoque onVoltar={() => setModo('menu')} />
 
   async function fechar(autorizacaoId: string) {
     setErro('')
@@ -101,19 +172,47 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
 
       {modo === 'menu' && aberto && (
         <section className="menu">
-          <button className="bloco grande" disabled>
-            Vender
-            <small>na próxima etapa</small>
+          <button className="bloco grande principal" onClick={() => comecar('vender-codigo')}>
+            <span className="icone">🛍️</span>
+            Nova venda
           </button>
-          <button className="bloco grande" disabled>
+          <button className="bloco grande" onClick={() => comecar('estoque')}>
+            <span className="icone">🔎</span>
             Consultar estoque
-            <small>na próxima etapa</small>
           </button>
           <button className="bloco" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')}>
             Fechar caixa
             <small>precisa do PIN do gerente</small>
           </button>
         </section>
+      )}
+
+      {modo === 'menu' && aberto && emEspera.length > 0 && (
+        <section className="lista">
+          <p className="suave">Vendas em espera — toque para continuar</p>
+          {emEspera.map((v) => (
+            <button key={v.id} className="opcao" onClick={() => abrirEmEspera(v)}>
+              <strong>Venda nº {v.numero} · {v.vendedor}</strong>
+              <span>{reais(v.total)}</span>
+            </button>
+          ))}
+        </section>
+      )}
+
+      {(modo === 'vender-codigo' || modo === 'retomar-codigo') && (
+        <div className="centro-baixo">
+          <IdentificarVendedor
+            titulo={modo === 'vender-codigo' ? 'Quem está vendendo?' : `Continuar a venda nº ${retomar?.numero}`}
+            onIdentificado={async (nome) => {
+              if (modo === 'vender-codigo') await novaVenda(nome)
+              else if (retomar) {
+                setVenda({ id: retomar.id, vendedor: retomar.vendedor })
+                setModo('venda')
+              }
+            }}
+            onCancelar={() => setModo('menu')}
+          />
+        </div>
       )}
 
       {(modo === 'abrir-codigo' || modo === 'fechar-codigo') && (
