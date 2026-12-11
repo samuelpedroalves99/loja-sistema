@@ -1,7 +1,7 @@
 // Publicação no Cloudflare (Worker com arquivos estáticos).
 // O Cloudflare roda "npm run build" e depois "npx wrangler deploy", que envia a pasta dist.
 {
-  "name": "bip-app",
+  "name": "bip",
   "compatibility_date": "2026-12-01",
   // Liga o endereço *.workers.dev e as prévias a cada publicação (sem depender do botão do painel).
   "workers_dev": true,

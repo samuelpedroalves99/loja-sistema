@@ -21,7 +21,7 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 - **Migrations:** `supabase/migrations/`, versionadas no Git. Toda mudança de banco é migration — nunca alterar pelo painel.
 - **App:** React + Vite + TypeScript na pasta `app/` (um app só para PDV e retaguarda; PWA depois). **Visual (5a):** Tailwind v4 + shadcn/ui (`app/src/components/ui`, `components.json`) + ícones Lucide + gráficos Recharts + fonte Inter; tema areia/branco/cinza claro em `app/src/index.css`. Telas antigas ficam dentro de `.legado` (`app/src/legado.css`, já com a paleta areia) até serem redesenhadas. Atalho de import `@/` = `app/src/`. Configuração em `app/.env.local` (URL + chave **publishable**; nunca a secret/service_role). Tipos do banco em `app/src/lib/database.types.ts` — regerar a cada migration.
 - **Auth:** Supabase Auth (e-mail/senha).
-- **Hospedagem:** Cloudflare **Worker com arquivos estáticos** (Workers Builds ligado ao GitHub; cada push na `main` publica). Configuração em `app/wrangler.jsonc` (nome `bip-app`, pasta `dist`, modo app de uma página); cabeçalhos em `app/public/_headers`. No painel: raiz `app`, build `npm run build`, deploy `npx wrangler deploy`, variáveis de build `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+- **Hospedagem:** Cloudflare **Worker com arquivos estáticos** (Workers Builds ligado ao GitHub; cada push na `main` publica). Configuração em `app/wrangler.jsonc` (nome `bip`, pasta `dist`, modo app de uma página); cabeçalhos em `app/public/_headers`. No painel: raiz `app`, build `npm run build`, deploy `npx wrangler deploy`, variáveis de build `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
 - **Repositório:** GitHub `samuelpedroalves99/loja-sistema`.
 
 ## Princípios (não negociáveis)
