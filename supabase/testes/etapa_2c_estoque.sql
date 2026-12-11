@@ -7,10 +7,10 @@
 -- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
 -- Pode rodar com dados reais no banco.
 --
--- Roteiro de saldo do SKU BIQ0001-PRE-M na Loja (conferido à mão):
+-- Roteiro de saldo do SKU 010001-01-M na Loja (conferido à mão):
 --   entrada 1: +10 → 10 | entrada 2: +15 → 25 | transferência p/ depósito: −5 → 20
 --   avaria: −2 → 18 | cancela entrada 2: −15 → 3 | balanço parcial contou 2 → 2
--- Custo médio do produto BIQ0001:
+-- Custo médio do produto 010001:
 --   entrada 1 (saldo 0): 15 peças a 40 → 40,00
 --   entrada 2 (saldo 15 a 40): 15 a 50 → (600 + 750) / 30 = 45,00
 -- =============================================================================
@@ -56,17 +56,17 @@ begin
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
 
         insert into public.local (empresa_id, nome, tipo) values (emp_a, 'Depósito', 'deposito') returning id into deposito;
-        insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Biquíni', 'BIQ') returning id into cat;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Preto', 'PRE') returning id into cor_pre;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Branco', 'BRA') returning id into cor_bra;
+        insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Biquíni', '01') returning id into cat;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Preto', '01') returning id into cor_pre;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Branco', '02') returning id into cor_bra;
         perform public.definir_grade(cat, array[t_m]);
         prod  := public.criar_produto(cat, 'Biquíni cortininha');
         prod2 := public.criar_produto(cat, 'Biquíni sem preço');
         perform public.gerar_skus(prod,  array[cor_pre, cor_bra], array[t_m]);
         perform public.gerar_skus(prod2, array[cor_pre], array[t_m]);
-        select id into sku_pm from public.sku where codigo_sku = 'BIQ0001-PRE-M';
-        select id into sku_bm from public.sku where codigo_sku = 'BIQ0001-BRA-M';
-        select id into sku2   from public.sku where codigo_sku = 'BIQ0002-PRE-M';
+        select id into sku_pm from public.sku where codigo_sku = '010001-01-M';
+        select id into sku_bm from public.sku where codigo_sku = '010001-02-M';
+        select id into sku2   from public.sku where codigo_sku = '010002-01-M';
         perform public.definir_preco(prod, 99.90, 35);
 
         -- ---------------------------------------------------------------------
@@ -98,8 +98,8 @@ begin
 
         res := public.finalizar_entrada(ent1);
         r := r || case when (res->>'itens')::int = 3 and (res->>'custos_atualizados')::int = 1
-                         and res->'produtos_sem_preco' = '["BIQ0002"]'::jsonb
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T05 finalizar: 3 itens, 1 custo, BIQ0002 sem preço';
+                         and res->'produtos_sem_preco' = '["010002"]'::jsonb
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T05 finalizar: 3 itens, 1 custo, 010002 sem preço';
 
         select custo into v_num from public.precos_com_custo(emp_a) where produto_id = prod;
         r := r || case when v_num = 40 then E'\nok     ' else E'\nFALHOU ' end || 'T06 custo médio após 1ª entrada = 40,00 (' || v_num || ')';
@@ -210,7 +210,7 @@ begin
         -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', json_build_object('sub', u_v1, 'role', 'authenticated')::text, true);
 
-        select saldo into n from public.estoque_consulta where codigo_sku = 'BIQ0001-PRE-M' and local = 'Loja';
+        select saldo into n from public.estoque_consulta where codigo_sku = '010001-01-M' and local = 'Loja';
         r := r || case when n = 2 then E'\nok     ' else E'\nFALHOU ' end || 'T24 vendedor consulta saldo (PRE-M loja = 2)';
 
         begin

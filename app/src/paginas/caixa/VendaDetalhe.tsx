@@ -10,6 +10,7 @@ import { CANAL, STATUS_VENDA } from './Historico'
 type Venda = {
   id: string
   numero: number
+  codigo: string
   status: string
   canal: string
   valor_bruto: number
@@ -41,7 +42,7 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
   vendaId: string
   pessoas: { id: string; nome: string }[]
   onVoltar: () => void
-  onTrocar: (numero: number) => void
+  onTrocar: (codigo: string) => void
 }) {
   const { terminal } = useCaixa()
   const [v, setV] = useState<Venda | null>(null)
@@ -58,7 +59,7 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
       const [a, b, c, d] = await Promise.all([
         supabaseCaixa
           .from('venda')
-          .select('id, numero, status, canal, valor_bruto, desconto_itens, desconto_venda, total, troco, criado_em, finalizada_em, cancelada_em, motivo_cancelamento, vendedor_id, cliente_id')
+          .select('id, numero, codigo, status, canal, valor_bruto, desconto_itens, desconto_venda, total, troco, criado_em, finalizada_em, cancelada_em, motivo_cancelamento, vendedor_id, cliente_id')
           .eq('id', vendaId)
           .single(),
         supabaseCaixa.from('venda_item').select('id, sequencia, sku_id, quantidade, preco_unit, valor_bruto, desconto_valor, status').eq('venda_id', vendaId).order('sequencia'),
@@ -102,12 +103,12 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
     })
     const texto =
       `Olá${cliente ? `, ${cliente.nome.split(' ')[0]}` : ''}! Aqui é da ${terminal!.empresa_nome}. Obrigada pela compra!\n\n` +
-      `*Venda nº ${v!.numero}* · ${data}\n` +
+      `*Venda ${v!.codigo}* · ${data}\n` +
       linhas.join('\n') +
       (descontos > 0 ? `\nDescontos: − ${reais(descontos)}` : '') +
       `\n*Total: ${reais(v!.total)}*\n` +
       `Pagamento: ${pags.map((p) => `${FORMA[p.forma] ?? p.forma}${p.parcelas > 1 ? ` ${p.parcelas}x` : ''} ${reais(p.valor)}`).join(' + ')}\n\n` +
-      `Para trocar, é só trazer a peça com o número da venda.`
+      `Para trocar, é só trazer a peça e informar o código da venda.`
     window.open(`https://wa.me/${tel.length <= 11 ? '55' + tel : tel}?text=${encodeURIComponent(texto)}`, '_blank')
   }
 
@@ -115,7 +116,7 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
     <main className="pagina">
       <header className="topo nao-imprimir">
         <div>
-          <strong>Venda nº {v.numero}</strong>
+          <strong>Venda {v.codigo}</strong>
           <span>{STATUS_VENDA[v.status]}</span>
         </div>
         <button className="link" onClick={onVoltar}>
@@ -126,7 +127,7 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
 
       <div className="cartao largo comprovante-venda">
         <p className="suave">{terminal.empresa_nome}</p>
-        <h1>Venda nº {v.numero}</h1>
+        <h1>Venda {v.codigo}</h1>
         <p>
           {data} · {vendedora} · {CANAL[v.canal]}
           {cliente && ` · ${cliente.nome}`}
@@ -203,7 +204,7 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
               Imprimir comprovante
             </button>
             {podeTrocar && (
-              <button className="primario" onClick={() => onTrocar(v.numero)}>
+              <button className="primario" onClick={() => onTrocar(v.codigo)}>
                 Fazer troca desta venda
               </button>
             )}

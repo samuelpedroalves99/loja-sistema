@@ -15,6 +15,7 @@ import Pagamento from './Pagamento'
 type VendaRow = {
   id: string
   numero: number
+  codigo: string
   canal: string
   status: string
   vendedor_id: string
@@ -70,7 +71,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     const [v, i] = await Promise.all([
       supabaseCaixa
         .from('venda')
-        .select('id, numero, canal, status, vendedor_id, valor_bruto, desconto_itens, desconto_venda, total')
+        .select('id, numero, codigo, canal, status, vendedor_id, valor_bruto, desconto_itens, desconto_venda, total')
         .eq('id', vendaId)
         .single(),
       supabaseCaixa
@@ -181,7 +182,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
       .catch((err) => {
         if (hintErro(err) === 'desconto_acima_limite') {
           const quanto = modo === 'percentual' ? `${valor}%` : reais(valor)
-          pedirPin('desconto_acima_limite', 'Desconto acima do limite', `Desconto de ${quanto} ${item ? 'no item' : 'na venda'} nº ${venda?.numero}`, chamar)
+          pedirPin('desconto_acima_limite', 'Desconto acima do limite', `Desconto de ${quanto} ${item ? 'no item' : 'na venda'} ${venda?.codigo}`, chamar)
         } else {
           setErro(mensagemErro(err))
           setPainel({ tipo: 'nenhum' })
@@ -213,7 +214,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     }
     setPainel({
       tipo: 'motivo',
-      titulo: `Cancelar a venda nº ${venda?.numero}?`,
+      titulo: `Cancelar a venda ${venda?.codigo}?`,
       sugestoes: ['Cliente desistiu da compra', 'Venda aberta por engano'],
       depois: (motivo) => {
         if (!temItens) executar(chamar(motivo))
@@ -236,7 +237,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     return (
       <main className="centro">
         <div className="cartao pop">
-          <h1>Venda nº {painel.numero} finalizada!</h1>
+          <h1>Venda {venda?.codigo} finalizada!</h1>
           <p>Total {reais(painel.total)}</p>
           {painel.troco > 0 && (
             <>
@@ -258,7 +259,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     return (
       <Pagamento
         vendaId={vendaId}
-        numero={venda.numero}
+        codigo={venda.codigo}
         total={Number(venda.total)}
         empresaId={terminal.empresa_id}
         onVoltar={voltarAoCampo}
@@ -302,7 +303,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     <main className="pdv">
       <header className="topo">
         <div>
-          <strong>Venda nº {venda.numero}</strong>
+          <strong>Venda {venda.codigo}</strong>
           <span>
             {vendedorNome} · {terminal.caixa_nome}
           </span>

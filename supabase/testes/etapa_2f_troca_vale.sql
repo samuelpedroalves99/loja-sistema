@@ -7,7 +7,7 @@
 -- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
 -- Pode rodar com dados reais no banco.
 --
--- Roteiro (conferido à mão). Preço BIQ0001 = 100. Estoque: PRE-M 5, BRA-M 2.
+-- Roteiro (conferido à mão). Preço 010001 = 100. Estoque: PRE-M 5, BRA-M 2.
 --   Venda 1: PRE-M ×2 + BRA-M ×1 = 300; desconto cupom 10% → total 270 (Pix)
 --     fator do rateio = 270/300 = 0,9 → cada peça vale 90
 --   Troca: PRE-M 1 (volta) + BRA-M 1 (avaria) → crédito 180
@@ -63,14 +63,14 @@ begin
 
         execute 'set local role authenticated';
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Biquíni', 'BIQ') returning id into cat;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Preto', 'PRE') returning id into cor_pre;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Branco', 'BRA') returning id into cor_bra;
+        insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Biquíni', '01') returning id into cat;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Preto', '01') returning id into cor_pre;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Branco', '02') returning id into cor_bra;
         perform public.definir_grade(cat, array[t_m]);
         prod := public.criar_produto(cat, 'Biquíni cortininha');
         perform public.gerar_skus(prod, array[cor_pre, cor_bra], array[t_m]);
-        select id into sku_pm from public.sku where codigo_sku = 'BIQ0001-PRE-M';
-        select id into sku_bm from public.sku where codigo_sku = 'BIQ0001-BRA-M';
+        select id into sku_pm from public.sku where codigo_sku = '010001-01-M';
+        select id into sku_bm from public.sku where codigo_sku = '010001-02-M';
         perform public.definir_preco(prod, 100, 40);
         ent := public.criar_entrada(loja);
         perform public.salvar_item_entrada(ent, sku_pm, 5, 40);
@@ -99,7 +99,7 @@ begin
         ses := public.abrir_caixa(cx1, 0);
         v1  := public.abrir_venda(ses);
         begin
-            perform public.incluir_item(v1, 'BIQ0001-PRE-M', 4);
+            perform public.incluir_item(v1, '010001-01-M', 4);
             r := r || E'\nFALHOU T03 4 peças deveriam pedir confirmação (parâmetro = 3)';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
@@ -109,8 +109,8 @@ begin
         -- ---------------------------------------------------------------------
         -- Venda 1 (sem cliente)
         -- ---------------------------------------------------------------------
-        it_pm := public.incluir_item(v1, 'BIQ0001-PRE-M', 2);
-        it_bm := public.incluir_item(v1, 'BIQ0001-BRA-M', 1);
+        it_pm := public.incluir_item(v1, '010001-01-M', 2);
+        it_bm := public.incluir_item(v1, '010001-02-M', 1);
         perform public.aplicar_desconto_venda(v1, 'percentual', 10);
         perform public.registrar_pagamento(v1, 'pix', 270);
         res := public.finalizar_venda(v1);
@@ -179,7 +179,7 @@ begin
         -- Usando o crédito
         -- ---------------------------------------------------------------------
         v2 := public.abrir_venda(ses);
-        perform public.incluir_item(v2, 'BIQ0001-PRE-M');
+        perform public.incluir_item(v2, '010001-01-M');
         perform public.registrar_pagamento(v2, 'credito_loja', 100, 1, vale);
         perform public.finalizar_venda(v2);
         r := r || case when (select saldo from public.vale_saldo where vale_id = vale) = 80
@@ -187,7 +187,7 @@ begin
                        then E'\nok     ' else E'\nFALHOU ' end || 'T13 crédito paga a compra (saldo 180→80) e liga a venda à cliente';
 
         v3 := public.abrir_venda(ses);
-        perform public.incluir_item(v3, 'BIQ0001-PRE-M');
+        perform public.incluir_item(v3, '010001-01-M');
         begin
             perform public.registrar_pagamento(v3, 'credito_loja', 100, 1, vale);
             r := r || E'\nFALHOU T14 crédito acima do saldo deveria falhar';
@@ -218,7 +218,7 @@ begin
         update public.vale_troca set validade = current_date - 1 where id = vale;
         execute 'set local role authenticated';
         v4 := public.abrir_venda(ses);
-        perform public.incluir_item(v4, 'BIQ0001-PRE-M');
+        perform public.incluir_item(v4, '010001-01-M');
         begin
             perform public.registrar_pagamento(v4, 'credito_loja', 10, 1, vale);
             r := r || E'\nFALHOU T18 crédito vencido deveria ser recusado';
@@ -257,7 +257,7 @@ begin
         update public.empresa set devolucao_em_dinheiro = true where id = emp_a;
         perform set_config('request.jwt.claims', json_build_object('sub', u_v1, 'role', 'authenticated')::text, true);
         v4 := public.abrir_venda(ses);
-        it_pm := public.incluir_item(v4, 'BIQ0001-PRE-M');
+        it_pm := public.incluir_item(v4, '010001-01-M');
         perform public.registrar_pagamento(v4, 'dinheiro', 100);
         perform public.finalizar_venda(v4);
         res := public.autorizar_com_pin(ue_g1, '1234', 'devolucao', 'Defeito');

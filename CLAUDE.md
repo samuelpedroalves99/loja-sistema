@@ -44,8 +44,11 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 ### Regras de código de produto
 
-- **Referência:** sigla da categoria (3 letras) + sequência de 4 dígitos por empresa e categoria. Ex.: `BIQ0012`.
-- **SKU:** `referencia-siglacor-tamanho`. Ex.: `BIQ0012-PRE-M`. Um SKU por produto × cor × tamanho.
+- **Sigla da loja:** 3 letras, única no sistema, definida pelo administrador em `criar_empresa(nome, email, gerente, sigla)` (vazio = 3 primeiras letras do nome). Shop Be = `SBE`. Não muda.
+- **Código da venda (para a cliente):** sigla + 6 dígitos sorteados, único na loja, gerado por gatilho, não muda. Ex.: `SBE-482913`. O `numero` sequencial continua por dentro (gerente, relatórios). Na troca/busca basta digitar os 6 números.
+- **Código de categoria:** 2 dígitos (Biquíni = 01); **código de cor:** 2 dígitos (3 após 99). Em branco = próximo livre. Só mudam enquanto nenhum produto/SKU os usa.
+- **Referência:** código da categoria + sequência de 4 dígitos por empresa e categoria. Ex.: `010012`.
+- **SKU:** `referencia-codigocor-tamanho`. Ex.: `010012-01-M`. Um SKU por produto × cor × tamanho.
 - **EAN-13 interno:** `2` + código da empresa (3 dígitos) + sequência (8 dígitos) + dígito verificador GS1. Gerado no banco a partir de sequence.
 - EAN de fábrica adicional vai em `sku_codigo_barras`.
 
@@ -53,10 +56,10 @@ Usuários finais: funcionários sem conhecimento técnico → telas simples, bot
 
 Todas com `id`, `empresa_id`, auditoria.
 
-- `empresa` (codigo 001–999 + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id **opcional**, codigo_vendedor 4 dígitos opcional — um dos dois obrigatório, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
+- `empresa` (codigo 001–999, sigla de 3 letras + parâmetros do gerente: prazo_troca_dias, validade_vale_troca_dias, parcelas_max, devolucao_em_dinheiro, qtd_confirmacao, pin_max_erros, pin_bloqueio_min, autorizacao_validade_min), `local` (loja/depósito/site), `usuario_empresa` (user_id **opcional**, codigo_vendedor 4 dígitos opcional — um dos dois obrigatório, empresa_id, nome, perfil gerente/vendedor, desconto_max_pct, ativo)
 - `usuario_pin` (hash do PIN, erros seguidos, bloqueado_até) — tabela separada, **sem acesso do app**; só funções do banco leem
 - `terminal` (computador ativado como caixa: caixa_id, user_id anônimo, ativo, operador_id atual) — só gerente lê; `terminal_convite` (token de ativação, hash sha256, 10 min, uso único) — sem acesso do app
-- `tamanho` (nome, ordem), `categoria` (nome, sigla), `categoria_tamanho` (grade), `cor` (nome, sigla), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
+- `tamanho` (nome, ordem), `categoria` (nome, codigo), `categoria_tamanho` (grade), `cor` (nome, codigo), `fornecedor` (nome, documento CPF/CNPJ opcional), `colecao` (nome)
 - `produto` (referencia, descricao, categoria_id, fornecedor_id, colecao_id, ativo)
 - `sku` (produto_id, cor_id, tamanho_id, codigo_sku, ean, ativo), `sku_codigo_barras`
 - `preco` (produto_id, preco_venda, custo, inicio, fim) — sem preço por SKU; view `preco_vigente` (sem custo)
@@ -66,7 +69,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - `entrada` + `entrada_item`, `balanco` + `balanco_item`, `transferencia` + `transferencia_item`
 - `caixa` (terminal, local_id), `caixa_sessao`, `caixa_movimento` (abertura/suprimento/sangria), `caixa_fechamento` (contado, esperado, diferença — só gerente)
 - `cliente` (nome, telefone, cpf — opcional na venda)
-- `venda` (numero por empresa, sessao_id, local_id, canal, status aberta/finalizada/cancelada, vendedor_id, cliente_id, valor_bruto, desconto_itens, desconto_venda, total, troco, desconto_autorizado_pct), `venda_item` (preço e custo da inclusão, desconto, status ativo/cancelado), `venda_pagamento` (forma, valor, parcelas, status, vale_id)
+- `venda` (numero por empresa, codigo para a cliente `SBE-482913`, sessao_id, local_id, canal, status aberta/finalizada/cancelada, vendedor_id, cliente_id, valor_bruto, desconto_itens, desconto_venda, total, troco, desconto_autorizado_pct), `venda_item` (preço e custo da inclusão, desconto, status ativo/cancelado), `venda_pagamento` (forma, valor, parcelas, status, vale_id)
 - `devolucao` + `devolucao_item` (troca pelo número da venda; destino estoque/avaria), `vale_troca` (código, cliente, validade) + `vale_movimento` (emissão/uso/estorno_uso); view `vale_saldo`
 - `autorizacao` (quem pediu, gerente que autorizou, quando, ação, documento, motivo)
 
@@ -81,7 +84,7 @@ Todas com `id`, `empresa_id`, auditoria.
 ### Catálogo
 - Coleção é **lista cadastrada** (tabela `colecao`), não texto livre.
 - Fornecedor: nome (obrigatório) + CPF/CNPJ (opcional, guardado só com números).
-- Siglas de categoria/cor (3 letras) e nome de tamanho só mudam enquanto nenhum produto/SKU os usa.
+- Códigos de categoria/cor (números) e nome de tamanho só mudam enquanto nenhum produto/SKU os usa.
 - Produto nasce por `criar_produto` (gera referência); SKUs por `gerar_skus` (todas as combinações cor × tamanho da grade; pula as existentes). A categoria do produto não muda.
 
 ### Perfis (só dois; não existe "dono")
@@ -113,7 +116,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - Uso: a tela chama `autorizar_com_pin` → recebe `autorizacao_id` → passa para a operação, que chama `consumir_autorizacao`: mesma ação, mesmo solicitante, não usada, **validade de 5 minutos** (parâmetro da empresa, 1–30 min). Depois de consumida não serve de novo.
 
 ### Empresas e usuários
-- **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente');`. Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
+- **Só o administrador (Samuel) cria empresa**, pelo SQL Editor: `select criar_empresa('Nome', 'email@gerente', 'Nome do gerente', 'SIG');` (sigla de 3 letras). Cria empresa + local "Loja" + primeiro gerente. Não existe autocadastro de empresa.
 - A pessoa cria o próprio login antes; o gerente a vincula pelo e-mail (`adicionar_usuario`) informando perfil e limite de desconto. Gerente sempre tem limite 100%.
 - A empresa nunca fica sem gerente ativo (`alterar_usuario` bloqueia).
 
@@ -221,7 +224,8 @@ npm run lint         # verificador de código
 - Fora por enquanto: fornecedor, coleção, código de barras de fábrica e impressão de etiquetas.
 - [x] Etapa 3g — troca no caixa (sem migration). Código de quem troca → nº da venda → peças (qtd, estoque/avaria, valor efetivamente pago) → cliente (telefone acha cadastro; senão nome) → motivo → PIN; fora do prazo pede liberação. Comprovante do crédito com Imprimir e **Enviar no WhatsApp** (link `wa.me` com mensagem pronta; abre o WhatsApp do PC da loja, sem API). Pagamento com **Crédito de troca** por código ou telefone. Testado pelo Samuel: troca ok (WhatsApp entrou depois do teste).
 - [x] Etapa 3h — histórico de vendas no caixa (sem migration): filtro por dia e vendedora, busca por nº, nome/telefone da cliente ou código da peça; detalhe em formato de cupom (itens, descontos, pagamentos, trocas, cancelamento); imprimir, enviar no WhatsApp e "Fazer troca desta venda". Testado pelo Samuel: ok (WhatsApp da troca também ok).
-- [ ] Depois (a decidir): cliente na venda, painel do gerente, etiquetas.
+- [x] Etapa 3i — códigos com a cara da loja. Migrations `20261211150810_codigo_venda.sql` e `20261211151755_codigos_numericos.sql` **aplicadas no `loja-dev`** em 2026-12-11: sigla da loja (Shop Be = SBE), código da venda `SBE-482913` em todas as telas/comprovantes, categoria e cor com código numérico, referência `010012` e peça `010012-01-M` (produtos existentes recodificados; EAN igual). Testes ajustados; novo `etapa_3i_codigo_venda.sql`: 14/14 (todos ok, 235 no total). Testado pelo Samuel: ok.
+- [ ] Depois (a decidir): cliente na venda, painel do gerente, etiquetas. Ajuste pequeno: mensagens de erro do banco na troca ainda citam o nº interno da venda.
 - [ ] Depois: painel do gerente (dashboard), ambiente admin (Samuel), tema por loja e endereço próprio (ex.: `selling.com.br/shopbe`).
 
 ### Visão do produto

@@ -7,7 +7,7 @@
 -- Postgres desfaz tudo. A sequence do código da empresa volta ao valor de antes.
 -- Pode rodar com dados reais no banco.
 --
--- Roteiro (conferido à mão). Preço BIQ0001 = 100. Estoque: PRE-M 5, BRA-M 2.
+-- Roteiro (conferido à mão). Preço 010001 = 100. Estoque: PRE-M 5, BRA-M 2.
 --   Venda 1: PRE-M 2 + PRE-M 1 + BRA-M 1 (+ PRE-M 3 sem saldo, cancelado)
 --     bruto 400; desc. item 10% de 200 = 20; desc. cupom R$ 30 → 12,5% (PIN)
 --     total 350; paga crédito 3× 200 + dinheiro 200 → troco 50
@@ -62,17 +62,17 @@ begin
         execute 'set local role authenticated';
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
 
-        insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Biquíni', 'BIQ') returning id into cat;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Preto', 'PRE') returning id into cor_pre;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Branco', 'BRA') returning id into cor_bra;
+        insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Biquíni', '01') returning id into cat;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Preto', '01') returning id into cor_pre;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Branco', '02') returning id into cor_bra;
         perform public.definir_grade(cat, array[t_m]);
         prod  := public.criar_produto(cat, 'Biquíni cortininha');
         prod2 := public.criar_produto(cat, 'Biquíni sem preço');
         perform public.gerar_skus(prod,  array[cor_pre, cor_bra], array[t_m]);
         perform public.gerar_skus(prod2, array[cor_pre], array[t_m]);
-        select id, ean into sku_pm, ean_pm from public.sku where codigo_sku = 'BIQ0001-PRE-M';
-        select id into sku_bm from public.sku where codigo_sku = 'BIQ0001-BRA-M';
-        select ean into ean2 from public.sku where codigo_sku = 'BIQ0002-PRE-M';
+        select id, ean into sku_pm, ean_pm from public.sku where codigo_sku = '010001-01-M';
+        select id into sku_bm from public.sku where codigo_sku = '010001-02-M';
+        select ean into ean2 from public.sku where codigo_sku = '010002-01-M';
         insert into public.sku_codigo_barras (empresa_id, sku_id, codigo) values (emp_a, sku_bm, '7891234567895');
         perform public.definir_preco(prod, 100, 40);
         ent := public.criar_entrada(loja);
@@ -108,7 +108,7 @@ begin
         -- Itens
         -- ---------------------------------------------------------------------
         it1 := public.incluir_item(v1, ean_pm, 2);                  -- bipe do EAN
-        perform public.incluir_item(v1, 'biq0001-pre-m');           -- código SKU digitado
+        perform public.incluir_item(v1, '010001-01-m');           -- código SKU digitado
         perform public.incluir_item(v1, '7891234567895');           -- código de fábrica
         r := r || case when (select valor_bruto = 400 and total = 400 from public.venda where id = v1)
                        then E'\nok     ' else E'\nFALHOU ' end || 'T04 itens por EAN, código SKU e código de fábrica (bruto 400)';

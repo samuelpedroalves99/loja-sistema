@@ -38,14 +38,14 @@ begin
     execute 'set local role authenticated';
     perform set_config('request.jwt.claims', json_build_object('sub', ger, 'role', 'authenticated')::text, true);
 
-    insert into public.categoria (empresa_id, nome, sigla) values (emp, 'Biquíni', 'BIQ') returning id into c_biq;
-    insert into public.categoria (empresa_id, nome, sigla) values (emp, 'Maiô', 'MAI') returning id into c_mai;
-    insert into public.categoria (empresa_id, nome, sigla) values (emp, 'Saída de praia', 'SAI') returning id into c_sai;
-    insert into public.categoria (empresa_id, nome, sigla) values (emp, 'Bolsa', 'BOL') returning id into c_bol;
-    insert into public.cor (empresa_id, nome, sigla) values (emp, 'Preto', 'PRE') returning id into k_pre;
-    insert into public.cor (empresa_id, nome, sigla) values (emp, 'Branco', 'BRA') returning id into k_bra;
-    insert into public.cor (empresa_id, nome, sigla) values (emp, 'Estampado', 'EST') returning id into k_est;
-    insert into public.cor (empresa_id, nome, sigla) values (emp, 'Natural', 'NAT') returning id into k_nat;
+    insert into public.categoria (empresa_id, nome, codigo) values (emp, 'Biquíni', '01') returning id into c_biq;
+    insert into public.categoria (empresa_id, nome, codigo) values (emp, 'Maiô', '02') returning id into c_mai;
+    insert into public.categoria (empresa_id, nome, codigo) values (emp, 'Saída de praia', '03') returning id into c_sai;
+    insert into public.categoria (empresa_id, nome, codigo) values (emp, 'Bolsa', '04') returning id into c_bol;
+    insert into public.cor (empresa_id, nome, codigo) values (emp, 'Preto', '01') returning id into k_pre;
+    insert into public.cor (empresa_id, nome, codigo) values (emp, 'Branco', '02') returning id into k_bra;
+    insert into public.cor (empresa_id, nome, codigo) values (emp, 'Estampado', '03') returning id into k_est;
+    insert into public.cor (empresa_id, nome, codigo) values (emp, 'Natural', '04') returning id into k_nat;
 
     perform public.definir_grade(c_biq, array[t_p, t_m, t_g]);
     perform public.definir_grade(c_mai, array[t_p, t_m, t_g]);

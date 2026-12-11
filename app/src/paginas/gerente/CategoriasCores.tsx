@@ -1,7 +1,8 @@
 // Gerente: categorias (com a grade de tamanhos) e cores.
-// Sigla de 3 letras entra no código do produto (BIQ0012) e do SKU (BIQ0012-PRE-M).
+// Código numérico: categoria (2 dígitos) abre a referência (010012); cor vai na peça (010012-01-M).
+// Em branco, o banco dá o próximo número livre.
 import { useState, type FormEvent } from 'react'
-import { sugerirSigla, type Categoria, type Cor, type Tamanho } from '../../lib/catalogo'
+import { type Categoria, type Cor, type Tamanho } from '../../lib/catalogo'
 import { mensagemErro, supabase } from '../../lib/supabase'
 
 type Props = {
@@ -15,8 +16,7 @@ type Props = {
 
 export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias, cores, onMudou }: Props) {
   const [nome, setNome] = useState('')
-  const [sigla, setSigla] = useState('')
-  const [siglaManual, setSiglaManual] = useState(false)
+  const [codigo, setCodigo] = useState('')
   const [grade, setGrade] = useState<string[]>([])
   const [editando, setEditando] = useState<Categoria | null>(null)
   const [erro, setErro] = useState('')
@@ -41,24 +41,23 @@ export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias,
     e.preventDefault()
     executar(async () => {
       if (!nome.trim()) throw new Error('Informe o nome.')
-      if (!/^[A-Z]{3}$/.test(sigla)) throw new Error('A sigla precisa ter 3 letras.')
+      if (codigo && !/^\d{1,2}$/.test(codigo)) throw new Error('O código precisa ter 1 ou 2 números (ou deixe em branco).')
       if (tipo === 'categorias') {
         if (grade.length === 0) throw new Error('Marque pelo menos um tamanho da grade.')
         const { data, error } = await supabase
           .from('categoria')
-          .insert({ empresa_id: empresaId, nome: nome.trim(), sigla })
+          .insert({ empresa_id: empresaId, nome: nome.trim(), codigo })
           .select('id')
           .single()
         if (error) throw error
         const { error: e2 } = await supabase.rpc('definir_grade', { p_categoria_id: data.id, p_tamanho_ids: grade })
         if (e2) throw e2
       } else {
-        const { error } = await supabase.from('cor').insert({ empresa_id: empresaId, nome: nome.trim(), sigla })
+        const { error } = await supabase.from('cor').insert({ empresa_id: empresaId, nome: nome.trim(), codigo })
         if (error) throw error
       }
       setNome('')
-      setSigla('')
-      setSiglaManual(false)
+      setCodigo('')
       setGrade([])
     })
   }
@@ -116,7 +115,7 @@ export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias,
               <div key={c.id} className={`linha ${c.ativo ? '' : 'inativo'}`}>
                 <div>
                   <strong>
-                    {c.nome} <span className="codigo">{c.sigla}</span>
+                    <span className="codigo">{c.codigo}</span> {c.nome}
                   </strong>
                   <span>Grade: {c.grade.map(nomeTam).join(', ') || 'nenhuma'}</span>
                 </div>
@@ -136,7 +135,7 @@ export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias,
             <div key={c.id} className={`linha ${c.ativo ? '' : 'inativo'}`}>
               <div>
                 <strong>
-                  {c.nome} <span className="codigo">{c.sigla}</span>
+                  <span className="codigo">{c.codigo}</span> {c.nome}
                 </strong>
               </div>
               <div className="acoes-linha">
@@ -156,22 +155,12 @@ export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias,
             <input
               value={nome}
               placeholder={tipo === 'categorias' ? 'Ex.: Biquíni' : 'Ex.: Preto'}
-              onChange={(e) => {
-                setNome(e.target.value)
-                if (!siglaManual) setSigla(sugerirSigla(e.target.value))
-              }}
+              onChange={(e) => setNome(e.target.value)}
             />
           </label>
           <label>
-            Sigla (3 letras)
-            <input
-              value={sigla}
-              maxLength={3}
-              onChange={(e) => {
-                setSiglaManual(true)
-                setSigla(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))
-              }}
-            />
+            Código (número)
+            <input inputMode="numeric" value={codigo} maxLength={2} placeholder="automático" onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} />
           </label>
         </div>
         {tipo === 'categorias' && (
@@ -187,7 +176,7 @@ export default function CategoriasCores({ empresaId, tipo, tamanhos, categorias,
             </div>
           </div>
         )}
-        <p className="suave">A sigla aparece no código das peças e não muda depois que houver produto usando.</p>
+        <p className="suave">O código entra no código das peças (ex.: 010012-01-M) e não muda depois que houver produto usando. Em branco, o sistema dá o próximo número.</p>
         <button className="primario" disabled={ocupado}>
           {tipo === 'categorias' ? 'Criar categoria' : 'Criar cor'}
         </button>

@@ -1,6 +1,6 @@
 // Gerente: produtos, categorias e cores.
 // Novo produto: categoria → descrição → cores e tamanhos (grade) → preço e custo.
-// O banco gera a referência (BIQ0012), os SKUs (BIQ0012-PRE-M) e o EAN de cada peça.
+// O banco gera a referência (010012), os SKUs (010012-01-M) e o EAN de cada peça.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { carregarCatalogo, precosVigentes, type Categoria, type Cor, type Tamanho } from '../../lib/catalogo'
 import { lerReais, reais } from '../../lib/formato'

@@ -2,15 +2,15 @@
 import { supabase } from './supabase'
 
 export type Tamanho = { id: string; nome: string; ordem: number }
-export type Categoria = { id: string; nome: string; sigla: string; ativo: boolean; grade: string[] } // grade = ids de tamanho
-export type Cor = { id: string; nome: string; sigla: string; ativo: boolean }
+export type Categoria = { id: string; nome: string; codigo: string; ativo: boolean; grade: string[] } // grade = ids de tamanho
+export type Cor = { id: string; nome: string; codigo: string; ativo: boolean }
 
 export async function carregarCatalogo(empresaId: string) {
   const [t, c, g, k] = await Promise.all([
     supabase.from('tamanho').select('id, nome, ordem').eq('empresa_id', empresaId).eq('ativo', true).order('ordem'),
-    supabase.from('categoria').select('id, nome, sigla, ativo').eq('empresa_id', empresaId).order('nome'),
+    supabase.from('categoria').select('id, nome, codigo, ativo').eq('empresa_id', empresaId).order('nome'),
     supabase.from('categoria_tamanho').select('categoria_id, tamanho_id').eq('empresa_id', empresaId).eq('ativo', true),
-    supabase.from('cor').select('id, nome, sigla, ativo').eq('empresa_id', empresaId).order('nome'),
+    supabase.from('cor').select('id, nome, codigo, ativo').eq('empresa_id', empresaId).order('nome'),
   ])
   const e = t.error ?? c.error ?? g.error ?? k.error
   if (e) throw e
@@ -26,15 +26,6 @@ export async function carregarCatalogo(empresaId: string) {
   return { tamanhos, categorias, cores: (k.data ?? []) as Cor[] }
 }
 
-// Sugestão de sigla: 3 primeiras letras sem acento, maiúsculas.
-export function sugerirSigla(nome: string) {
-  return nome
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z]/g, '')
-    .slice(0, 3)
-    .toUpperCase()
-}
 
 // Preço e custo vigentes por produto (só gerente).
 export async function precosVigentes(empresaId: string) {

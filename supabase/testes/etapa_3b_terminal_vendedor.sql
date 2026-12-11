@@ -56,12 +56,12 @@ begin
 
         execute 'set local role authenticated';
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
-        insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Biquíni', 'BIQ') returning id into cat;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Preto', 'PRE') returning id into cor_pre;
+        insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Biquíni', '01') returning id into cat;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Preto', '01') returning id into cor_pre;
         perform public.definir_grade(cat, array[t_m]);
         prod := public.criar_produto(cat, 'Biquíni cortininha');
         perform public.gerar_skus(prod, array[cor_pre], array[t_m]);
-        select id into sku_pm from public.sku where empresa_id = emp_a and codigo_sku = 'BIQ0001-PRE-M';
+        select id into sku_pm from public.sku where empresa_id = emp_a and codigo_sku = '010001-01-M';
         perform public.definir_preco(prod, 100, 40);
         ent := public.criar_entrada(loja);
         perform public.salvar_item_entrada(ent, sku_pm, 5, 40);
@@ -196,7 +196,7 @@ begin
                        then E'\nok     ' else E'\nFALHOU ' end || 'T18 caixa aberto sem PIN, em nome da Ana';
 
         v1 := public.abrir_venda(ses);
-        perform public.incluir_item(v1, 'BIQ0001-PRE-M');
+        perform public.incluir_item(v1, '010001-01-M');
         perform public.registrar_pagamento(v1, 'dinheiro', 100);
         perform public.finalizar_venda(v1);
         r := r || case when (select vendedor_id from public.venda where id = v1) = vend

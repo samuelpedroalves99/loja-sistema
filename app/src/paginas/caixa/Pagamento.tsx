@@ -21,14 +21,14 @@ const nomeForma = (f: string) => FORMAS.find((x) => x.valor === f)?.nome ?? f
 
 type Props = {
   vendaId: string
-  numero: number
+  codigo: string
   total: number
   empresaId: string
   onVoltar: () => void
   onFinalizada: (r: { numero: number; total: number; troco: number }) => void
 }
 
-export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar, onFinalizada }: Props) {
+export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar, onFinalizada }: Props) {
   const [pags, setPags] = useState<Pag[]>([])
   const [forma, setForma] = useState<string | null>(null)
   const [valorTexto, setValorTexto] = useState('')
@@ -151,7 +151,7 @@ export default function Pagamento({ vendaId, numero, total, empresaId, onVoltar,
     <main className="pagina">
       <header className="topo">
         <div>
-          <strong>Pagamento · venda nº {numero}</strong>
+          <strong>Pagamento · venda {codigo}</strong>
           <span>Total {reais(total)}</span>
         </div>
         <button className="link" onClick={onVoltar}>

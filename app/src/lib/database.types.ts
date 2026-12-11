@@ -498,35 +498,35 @@ export type Database = {
           ativo: boolean
           atualizado_em: string | null
           atualizado_por: string | null
+          codigo: string
           criado_em: string
           criado_por: string | null
           empresa_id: string
           id: string
           nome: string
-          sigla: string
         }
         ComputedFields: never
         Insert: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo: string
           criado_em?: string
           criado_por?: string | null
           empresa_id: string
           id?: string
           nome: string
-          sigla: string
         }
         Update: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo?: string
           criado_em?: string
           criado_por?: string | null
           empresa_id?: string
           id?: string
           nome?: string
-          sigla?: string
         }
         Relationships: [
           {
@@ -709,35 +709,35 @@ export type Database = {
           ativo: boolean
           atualizado_em: string | null
           atualizado_por: string | null
+          codigo: string
           criado_em: string
           criado_por: string | null
           empresa_id: string
           id: string
           nome: string
-          sigla: string
         }
         ComputedFields: never
         Insert: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo: string
           criado_em?: string
           criado_por?: string | null
           empresa_id: string
           id?: string
           nome: string
-          sigla: string
         }
         Update: {
           ativo?: boolean
           atualizado_em?: string | null
           atualizado_por?: string | null
+          codigo?: string
           criado_em?: string
           criado_por?: string | null
           empresa_id?: string
           id?: string
           nome?: string
-          sigla?: string
         }
         Relationships: [
           {
@@ -926,6 +926,7 @@ export type Database = {
           pin_max_erros: number
           prazo_troca_dias: number
           qtd_confirmacao: number
+          sigla: string
           validade_vale_troca_dias: number
         }
         ComputedFields: never
@@ -945,6 +946,7 @@ export type Database = {
           pin_max_erros?: number
           prazo_troca_dias?: number
           qtd_confirmacao?: number
+          sigla: string
           validade_vale_troca_dias?: number
         }
         Update: {
@@ -963,6 +965,7 @@ export type Database = {
           pin_max_erros?: number
           prazo_troca_dias?: number
           qtd_confirmacao?: number
+          sigla?: string
           validade_vale_troca_dias?: number
         }
         Relationships: []
@@ -2025,6 +2028,7 @@ export type Database = {
           cancelada_por: string | null
           cancelamento_sessao_id: string | null
           cliente_id: string | null
+          codigo: string
           criado_em: string
           criado_por: string | null
           desconto_autorizado_pct: number | null
@@ -2055,6 +2059,7 @@ export type Database = {
           cancelada_por?: string | null
           cancelamento_sessao_id?: string | null
           cliente_id?: string | null
+          codigo: string
           criado_em?: string
           criado_por?: string | null
           desconto_autorizado_pct?: number | null
@@ -2084,6 +2089,7 @@ export type Database = {
           cancelada_por?: string | null
           cancelamento_sessao_id?: string | null
           cliente_id?: string | null
+          codigo?: string
           criado_em?: string
           criado_por?: string | null
           desconto_autorizado_pct?: number | null
@@ -2627,6 +2633,7 @@ export type Database = {
           p_email_gerente: string
           p_nome: string
           p_nome_gerente: string
+          p_sigla?: string
         }
         Returns: string
       }
@@ -2680,6 +2687,7 @@ export type Database = {
       finalizar_entrada: { Args: { p_entrada_id: string }; Returns: Json }
       finalizar_venda: { Args: { p_venda_id: string }; Returns: Json }
       gerar_codigo_vale: { Args: Record<PropertyKey, never>; Returns: string }
+      gerar_codigo_venda: { Args: { p_empresa_id: string }; Returns: string }
       gerar_codigo_vendedor: { Args: { p_usuario_id: string }; Returns: string }
       gerar_skus: {
         Args: {
@@ -2860,6 +2868,7 @@ export type Database = {
           cancelada_por: string | null
           cancelamento_sessao_id: string | null
           cliente_id: string | null
+          codigo: string
           criado_em: string
           criado_por: string | null
           desconto_autorizado_pct: number | null

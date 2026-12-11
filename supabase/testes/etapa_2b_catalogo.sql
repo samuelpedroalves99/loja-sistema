@@ -63,20 +63,20 @@ begin
         execute 'set local role authenticated';
         perform set_config('request.jwt.claims', json_build_object('sub', u_g1, 'role', 'authenticated')::text, true);
 
-        insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Biquíni', ' biq ')
+        insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Biquíni', null)
         returning id into cat;
-        select sigla into v_txt from public.categoria where id = cat;
-        r := r || case when v_txt = 'BIQ' then E'\nok     ' else E'\nFALHOU ' end || 'T02 sigla " biq " gravada como BIQ';
+        select codigo into v_txt from public.categoria where id = cat;
+        r := r || case when v_txt = '01' then E'\nok     ' else E'\nFALHOU ' end || 'T02 categoria sem código ganha 01 automático';
 
         begin
-            insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Maiô', 'MA');
-            r := r || E'\nFALHOU T03 sigla com 2 letras deveria ser recusada';
+            insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Maiô', '123');
+            r := r || E'\nFALHOU T03 código de categoria com 3 dígitos deveria ser recusado';
         exception when others then
-            r := r || E'\nok     T03 sigla inválida recusada';
+            r := r || E'\nok     T03 código inválido recusado';
         end;
 
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Preto', 'pre') returning id into cor_pre;
-        insert into public.cor (empresa_id, nome, sigla) values (emp_a, 'Branco', 'BRA') returning id into cor_bra;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Preto', '1') returning id into cor_pre;
+        insert into public.cor (empresa_id, nome, codigo) values (emp_a, 'Branco', '02') returning id into cor_bra;
         r := r || E'\nok     T04 cores cadastradas';
 
         insert into public.fornecedor (empresa_id, nome, documento)
@@ -107,14 +107,14 @@ begin
         prod  := public.criar_produto(cat, 'Biquíni cortininha', forn, col);
         prod2 := public.criar_produto(cat, 'Biquíni asa delta');
         select string_agg(referencia, ',' order by referencia) into v_txt from public.produto;
-        r := r || case when v_txt = 'BIQ0001,BIQ0002' then E'\nok     ' else E'\nFALHOU ' end || 'T09 referências BIQ0001 e BIQ0002 (' || v_txt || ')';
+        r := r || case when v_txt = '010001,010002' then E'\nok     ' else E'\nFALHOU ' end || 'T09 referências 010001 e 010002 (' || v_txt || ')';
 
         n := public.gerar_skus(prod, array[cor_pre, cor_bra], array[t_p, t_m]);
         r := r || case when n = 4 then E'\nok     ' else E'\nFALHOU ' end || 'T10 2 cores × 2 tamanhos = 4 SKUs (' || n || ')';
 
-        select id into sku_a from public.sku where codigo_sku = 'BIQ0001-PRE-M';
+        select id into sku_a from public.sku where codigo_sku = '010001-01-M';
         r := r || case when sku_a is not null
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T11 código SKU no formato BIQ0001-PRE-M';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T11 código SKU no formato 010001-01-M';
 
         -- 1º EAN da empresa A: 2 + código da empresa (3) + 00000001 + dígito GS1.
         -- Com a empresa 001 dá 2001000000012 (dígito 2 conferido à mão).
@@ -138,17 +138,17 @@ begin
         end;
 
         begin
-            update public.cor set sigla = 'PTO' where id = cor_pre;
-            r := r || E'\nFALHOU T16 sigla de cor em uso não deveria mudar';
+            update public.cor set codigo = '09' where id = cor_pre;
+            r := r || E'\nFALHOU T16 código de cor em uso não deveria mudar';
         exception when others then
-            r := r || E'\nok     T16 sigla de cor em uso não muda';
+            r := r || E'\nok     T16 código de cor em uso não muda';
         end;
 
         begin
-            update public.categoria set sigla = 'BKN' where id = cat;
-            r := r || E'\nFALHOU T17 sigla de categoria em uso não deveria mudar';
+            update public.categoria set codigo = '09' where id = cat;
+            r := r || E'\nFALHOU T17 código de categoria em uso não deveria mudar';
         exception when others then
-            r := r || E'\nok     T17 sigla de categoria em uso não muda';
+            r := r || E'\nok     T17 código de categoria em uso não muda';
         end;
 
         begin
@@ -160,7 +160,7 @@ begin
 
         begin
             insert into public.produto (empresa_id, referencia, descricao, categoria_id)
-            values (emp_a, 'BIQ9999', 'pirata', cat);
+            values (emp_a, '019999', 'pirata', cat);
             r := r || E'\nFALHOU T19 produto só deveria nascer por criar_produto';
         exception when insufficient_privilege then
             r := r || E'\nok     T19 produto não é inserido direto na tabela';
@@ -189,12 +189,12 @@ begin
         r := r || case when v_num = 35 then E'\nok     ' else E'\nFALHOU ' end || 'T23 gerente vê o custo (35)';
 
         insert into public.sku_codigo_barras (empresa_id, sku_id, codigo)
-        select emp_a, id, '7891234567895' from public.sku where codigo_sku = 'BIQ0001-PRE-M';
+        select emp_a, id, '7891234567895' from public.sku where codigo_sku = '010001-01-M';
         r := r || E'\nok     T24 EAN de fábrica cadastrado';
 
         begin
             insert into public.sku_codigo_barras (empresa_id, sku_id, codigo)
-            select emp_a, id, ean1 from public.sku where codigo_sku = 'BIQ0001-BRA-P';
+            select emp_a, id, ean1 from public.sku where codigo_sku = '010001-02-P';
             r := r || E'\nFALHOU T25 código igual a EAN interno deveria ser recusado';
         exception when others then
             r := r || E'\nok     T25 código de fábrica não repete EAN interno';
@@ -226,7 +226,7 @@ begin
         end;
 
         begin
-            insert into public.categoria (empresa_id, nome, sigla) values (emp_a, 'Maiô', 'MAI');
+            insert into public.categoria (empresa_id, nome, codigo) values (emp_a, 'Maiô', '02');
             r := r || E'\nFALHOU T30 vendedor não deveria cadastrar categoria';
         exception when others then
             r := r || E'\nok     T30 vendedor não cadastra categoria';

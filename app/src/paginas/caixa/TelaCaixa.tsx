@@ -17,7 +17,7 @@ type Modo =
   | 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
   | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
 
-type EmEspera = { id: string; numero: number; total: number; vendedor_id: string; vendedor: string }
+type EmEspera = { id: string; numero: number; codigo: string; total: number; vendedor_id: string; vendedor: string }
 
 export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void }) {
   const { terminal, recarregar } = useCaixa()
@@ -27,7 +27,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const [aviso, setAviso] = useState('')
   const [venda, setVenda] = useState<{ id: string; vendedor: string } | null>(null)
   const [retomar, setRetomar] = useState<EmEspera | null>(null)
-  const [trocaNumero, setTrocaNumero] = useState<number | undefined>(undefined)
+  const [trocaNumero, setTrocaNumero] = useState<string | undefined>(undefined)
   const [emEspera, setEmEspera] = useState<EmEspera[]>([])
   const sessaoId = terminal?.sessao_id
 
@@ -36,7 +36,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     if (!sessaoId) return setEmEspera([])
     const { data } = await supabaseCaixa
       .from('venda')
-      .select('id, numero, total, vendedor_id')
+      .select('id, numero, codigo, total, vendedor_id')
       .eq('sessao_id', sessaoId)
       .eq('status', 'aberta')
       .order('numero')
@@ -134,7 +134,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   if (modo === 'troca')
     return (
       <Troca
-        numeroInicial={trocaNumero}
+        codigoInicial={trocaNumero}
         onVoltar={() => {
           setTrocaNumero(undefined)
           setModo('menu')
@@ -225,7 +225,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
           <p className="suave">Vendas em espera — toque para continuar</p>
           {emEspera.map((v) => (
             <button key={v.id} className="opcao" onClick={() => abrirEmEspera(v)}>
-              <strong>Venda nº {v.numero} · {v.vendedor}</strong>
+              <strong>Venda {v.codigo} · {v.vendedor}</strong>
               <span>{reais(v.total)}</span>
             </button>
           ))}
@@ -235,7 +235,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
       {(modo === 'vender-codigo' || modo === 'retomar-codigo') && (
         <div className="centro-baixo">
           <IdentificarVendedor
-            titulo={modo === 'vender-codigo' ? 'Quem está vendendo?' : `Continuar a venda nº ${retomar?.numero}`}
+            titulo={modo === 'vender-codigo' ? 'Quem está vendendo?' : `Continuar a venda ${retomar?.codigo}`}
             onIdentificado={async (nome) => {
               if (modo === 'vender-codigo') await novaVenda(nome)
               else if (retomar) {

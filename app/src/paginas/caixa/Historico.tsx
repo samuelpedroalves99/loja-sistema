@@ -10,6 +10,7 @@ import VendaDetalhe from './VendaDetalhe'
 export type VendaLista = {
   id: string
   numero: number
+  codigo: string
   status: string
   canal: string
   total: number
@@ -26,7 +27,7 @@ const hoje = () => {
 export const STATUS_VENDA: Record<string, string> = { aberta: 'em andamento', finalizada: 'finalizada', cancelada: 'cancelada' }
 export const CANAL: Record<string, string> = { loja: 'Loja', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 
-export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void; onTrocar: (numero: number) => void }) {
+export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void; onTrocar: (codigo: string) => void }) {
   const { terminal } = useCaixa()
   const empresaId = terminal!.empresa_id
   const [dia, setDia] = useState(hoje())
@@ -45,15 +46,18 @@ export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void
     try {
       let q = supabaseCaixa
         .from('venda')
-        .select('id, numero, status, canal, total, criado_em, finalizada_em, vendedor_id, cliente_id')
+        .select('id, numero, codigo, status, canal, total, criado_em, finalizada_em, vendedor_id, cliente_id')
         .eq('empresa_id', empresaId)
         .order('numero', { ascending: false })
         .limit(100)
       const termo = busca.trim()
       const soDigitos = termo.replace(/\D/g, '')
 
-      if (termo && /^\d{1,7}$/.test(termo)) {
-        // número da venda (qualquer dia)
+      if (termo && /^([A-Za-z]{3}-?)?\d{6}$/.test(termo)) {
+        // código da venda: SBE-482913 ou só os 6 números (qualquer dia)
+        q = q.like('codigo', `%-${termo.slice(-6)}`)
+      } else if (termo && /^\d{1,5}$/.test(termo)) {
+        // número interno da venda (gerente)
         q = q.eq('numero', Number(termo))
       } else {
         if (termo) {
@@ -170,7 +174,7 @@ export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void
         </label>
         <label className="cresce">
           Buscar
-          <input placeholder="Nº da venda, nome ou telefone da cliente, código da peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input placeholder="Código da venda, nome ou telefone da cliente, código da peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
         <button className="primario" disabled={ocupado}>
           Buscar
@@ -191,7 +195,7 @@ export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void
           <button key={v.id} className={`opcao ${v.status === 'cancelada' ? 'inativo' : ''}`} onClick={() => setAberta(v.id)}>
             <div className="coluna">
               <strong>
-                Venda nº {v.numero} · {new Date(v.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                Venda {v.codigo} · {new Date(v.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               </strong>
               <span>
                 {nome(v.vendedor_id)}

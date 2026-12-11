@@ -14,6 +14,7 @@ import { hintErro, mensagemErro, supabaseCaixa } from '../../lib/supabase'
 type VendaT = {
   id: string
   numero: number
+  codigo: string
   finalizada_em: string
   cliente_id: string | null
   valor_bruto: number
@@ -25,10 +26,10 @@ type Escolha = { qtd: number; destino: 'estoque' | 'avaria' }
 type Passo = 'codigo' | 'venda' | 'pecas' | 'cliente' | 'motivo' | 'pin' | 'fora-prazo' | 'pronto'
 type Resultado = { numero: number; valor: number; vale_codigo: string; validade: string; cliente: string; telefone: string }
 
-export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => void; numeroInicial?: number }) {
+export default function Troca({ onVoltar, codigoInicial }: { onVoltar: () => void; codigoInicial?: string }) {
   const { terminal } = useCaixa()
   const [passo, setPasso] = useState<Passo>('codigo')
-  const [numero, setNumero] = useState(numeroInicial ? String(numeroInicial) : '')
+  const [numero, setNumero] = useState(codigoInicial ?? '')
   const [venda, setVenda] = useState<VendaT | null>(null)
   const [itens, setItens] = useState<ItemT[]>([])
   const [skus, setSkus] = useState<Map<string, SkuInfo>>(new Map())
@@ -46,22 +47,23 @@ export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => voi
 
   if (!terminal) return null
 
-  async function buscarVenda(e?: FormEvent, numeroDireto?: number) {
+  async function buscarVenda(e?: FormEvent, codigoDireto?: string) {
     e?.preventDefault()
     setErro('')
-    const n = numeroDireto ?? parseInt(numero)
-    if (!n) return setErro('Digite o número da venda.')
+    // aceita "SBE-482913" ou só os 6 números
+    const n = (codigoDireto ?? numero).replace(/\D/g, '')
+    if (n.length !== 6) return setErro('Digite os 6 números do código da venda.')
     setOcupado(true)
     try {
       const { data: v, error } = await supabaseCaixa
         .from('venda')
-        .select('id, numero, status, finalizada_em, cliente_id, valor_bruto, desconto_itens, total')
+        .select('id, numero, codigo, status, finalizada_em, cliente_id, valor_bruto, desconto_itens, total')
         .eq('empresa_id', terminal!.empresa_id)
-        .eq('numero', n)
+        .like('codigo', `%-${n}`)
         .maybeSingle()
       if (error) throw error
-      if (!v) throw new Error(`Venda nº ${n} não encontrada.`)
-      if (v.status !== 'finalizada') throw new Error(`A venda nº ${n} está ${v.status}; só venda finalizada aceita troca.`)
+      if (!v) throw new Error(`Venda ${n} não encontrada. Confira o código no comprovante.`)
+      if (v.status !== 'finalizada') throw new Error(`A venda ${n} está ${v.status}; só venda finalizada aceita troca.`)
       const [it, emp] = await Promise.all([
         supabaseCaixa.from('venda_item').select('id, sequencia, sku_id, quantidade, valor_bruto, desconto_valor').eq('venda_id', v.id).eq('status', 'ativo').order('sequencia'),
         supabaseCaixa.from('empresa').select('prazo_troca_dias').eq('id', terminal!.empresa_id).single(),
@@ -161,7 +163,7 @@ export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => voi
   const cabecalho = (
     <header className="topo">
       <div>
-        <strong>Troca{venda ? ` · venda nº ${venda.numero}` : ''}</strong>
+        <strong>Troca{venda ? ` · venda ${venda.codigo}` : ''}</strong>
         <span>{terminal.caixa_nome}</span>
       </div>
       {passo !== 'pronto' && (
@@ -181,7 +183,7 @@ export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => voi
             titulo="Quem está fazendo a troca?"
             onIdentificado={() => {
               setPasso('venda')
-              if (numeroInicial) buscarVenda(undefined, numeroInicial)
+              if (codigoInicial) buscarVenda(undefined, codigoInicial)
             }}
             onCancelar={onVoltar}
           />
@@ -196,9 +198,9 @@ export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => voi
         {cabecalho}
         <div className="centro-baixo">
           <form className="cartao" onSubmit={buscarVenda}>
-            <h1>Qual o número da venda?</h1>
-            <p className="suave">Está no comprovante da compra.</p>
-            <input inputMode="numeric" autoFocus className="campo-codigo" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} />
+            <h1>Qual o código da venda?</h1>
+            <p className="suave">Está no comprovante da compra (ex.: SBE-482913). Basta digitar os 6 números.</p>
+            <input autoFocus inputMode="numeric" maxLength={10} placeholder="482913" className="campo-codigo" value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))} />
             {erro && <p className="erro">{erro}</p>}
             <button className="primario" disabled={ocupado}>
               Buscar venda
@@ -220,7 +222,7 @@ export default function Troca({ onVoltar, numeroInicial }: { onVoltar: () => voi
           <p>
             {resultado.cliente} · válido até {new Date(resultado.validade + 'T12:00:00').toLocaleDateString('pt-BR')}
           </p>
-          <p className="suave">Troca nº {resultado.numero} da venda nº {venda?.numero}. Use o código (ou o telefone) na próxima compra.</p>
+          <p className="suave">Troca da venda {venda?.codigo}. Use o código (ou o telefone) na próxima compra.</p>
           <div className="duas-colunas nao-imprimir">
             <button className="secundario" onClick={() => window.print()}>
               Imprimir
