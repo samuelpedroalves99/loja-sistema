@@ -1,0 +1,10 @@
+# Cabeçalhos do site publicado no Cloudflare Pages (segurança básica + cache).
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+
+# Arquivos com nome versionado (gerados pelo build) podem ficar em cache por 1 ano.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
