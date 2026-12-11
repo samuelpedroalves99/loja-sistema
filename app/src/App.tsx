@@ -46,12 +46,7 @@ export default function App() {
   if (loja.sessaoLoja && loja.estado) {
     if (!loja.estado.liberado) return <LiberarAparelho />
     if (loja.estado.modo === 'gestao') return <GestaoNaLoja />
-    if (loja.estado.modo === 'caixa' && loja.terminal)
-      return (
-        <div className="legado">
-          <TelaCaixa onAreaGerente={loja.sairAmbiente} />
-        </div>
-      )
+    if (loja.estado.modo === 'caixa' && loja.terminal) return <TelaCaixa onAreaGerente={loja.sairAmbiente} />
     return <EscolherAmbiente />
   }
 

@@ -2,9 +2,15 @@
 // Filtros: dia, vendedora e uma busca livre (nº da venda, nome/telefone da
 // cliente ou código da peça). Tocar na venda abre o detalhe.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useCaixa } from '../../lib/caixa'
-import { reais } from '../../lib/formato'
-import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
+import { ChevronRight, Loader2, Receipt, Search } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useCaixa } from '@/lib/caixa'
+import { reais } from '@/lib/formato'
+import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+import { Aviso, Topo } from './ui'
 import VendaDetalhe from './VendaDetalhe'
 
 export type VendaLista = {
@@ -139,76 +145,98 @@ export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void
   const somaDia = finalizadas.reduce((s, v) => s + v.total, 0)
 
   return (
-    <main className="pagina">
-      <header className="topo">
-        <div>
-          <strong>Vendas</strong>
-          <span>{terminal!.empresa_nome}</span>
-        </div>
-        <button className="link" onClick={onVoltar}>
-          Voltar
-        </button>
-      </header>
+    <div className="min-h-screen bg-background">
+      <Topo titulo="Vendas" subtitulo={terminal!.empresa_nome} onVoltar={onVoltar} />
+      <main className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
+        <form
+          className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-[160px_200px_1fr_auto] sm:items-end"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault()
+            pesquisar()
+          }}
+        >
+          <label className="space-y-1.5 text-sm font-medium">
+            Dia
+            <Input type="date" className="h-11" value={dia} onChange={(e) => setDia(e.target.value)} />
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            Vendedora
+            <select className="h-11 w-full rounded-md border bg-card px-3 text-sm" value={vendedorId} onChange={(e) => setVendedorId(e.target.value)}>
+              <option value="">Todas</option>
+              {pessoas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            Buscar
+            <Input className="h-11" placeholder="Código da venda, nome ou telefone da cliente, código da peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          </label>
+          <Button className="h-11" disabled={ocupado}>
+            {ocupado ? <Loader2 className="animate-spin" /> : <Search />} Buscar
+          </Button>
+        </form>
+        {busca.trim() && (
+          <p className="text-sm text-muted-foreground">
+            Com busca preenchida, o dia é ignorado (procura em todas as datas).{' '}
+            <button
+              className="font-medium text-primary hover:underline"
+              onClick={() => {
+                setBusca('')
+                setTimeout(pesquisar, 0)
+              }}
+            >
+              Limpar busca
+            </button>
+          </p>
+        )}
+        <Aviso>{erro}</Aviso>
 
-      <form
-        className="filtros"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault()
-          pesquisar()
-        }}
-      >
-        <label>
-          Dia
-          <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} />
-        </label>
-        <label>
-          Vendedora
-          <select value={vendedorId} onChange={(e) => setVendedorId(e.target.value)}>
-            <option value="">Todas</option>
-            {pessoas.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="cresce">
-          Buscar
-          <input placeholder="Código da venda, nome ou telefone da cliente, código da peça" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        </label>
-        <button className="primario" disabled={ocupado}>
-          Buscar
-        </button>
-      </form>
-      {busca.trim() && <p className="suave">Com busca preenchida, o dia é ignorado (procura em todas as datas). <button className="link" onClick={() => { setBusca(''); setTimeout(pesquisar, 0) }}>Limpar busca</button></p>}
-      {erro && <p className="erro">{erro}</p>}
-
-      {!busca.trim() && finalizadas.length > 0 && (
-        <p className="suave">
-          {finalizadas.length} {finalizadas.length === 1 ? 'venda finalizada' : 'vendas finalizadas'} · {reais(somaDia)}
-        </p>
-      )}
-      {!ocupado && vendas.length === 0 && <p className="vazio">Nenhuma venda encontrada.</p>}
-
-      <section className="lista">
-        {vendas.map((v) => (
-          <button key={v.id} className={`opcao ${v.status === 'cancelada' ? 'inativo' : ''}`} onClick={() => setAberta(v.id)}>
-            <div className="coluna">
-              <strong>
-                Venda {v.codigo} · {new Date(v.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-              </strong>
-              <span>
-                {nome(v.vendedor_id)}
-                {v.cliente_id ? ` · ${clientes.get(v.cliente_id) ?? ''}` : ''} · {CANAL[v.canal]}
-              </span>
+        {!busca.trim() && finalizadas.length > 0 && (
+          <div className="flex gap-3">
+            <div className="rounded-2xl border bg-card px-5 py-3">
+              <p className="text-xs text-muted-foreground uppercase">Vendas finalizadas</p>
+              <p className="text-2xl font-semibold tabular-nums">{finalizadas.length}</p>
             </div>
-            <div className="coluna direita">
-              <strong>{reais(v.total)}</strong>
-              <span className={v.status === 'cancelada' ? 'perigo' : ''}>{STATUS_VENDA[v.status]}</span>
+            <div className="rounded-2xl border bg-card px-5 py-3">
+              <p className="text-xs text-muted-foreground uppercase">Total</p>
+              <p className="text-2xl font-semibold tabular-nums">{reais(somaDia)}</p>
             </div>
-          </button>
-        ))}
-      </section>
-    </main>
+          </div>
+        )}
+        {!ocupado && vendas.length === 0 && <Aviso tipo="info">Nenhuma venda encontrada.</Aviso>}
+
+        <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {vendas.map((v) => (
+            <li key={v.id}>
+              <button className={cn('flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/60', v.status === 'cancelada' && 'opacity-60')} onClick={() => setAberta(v.id)}>
+                <Receipt className="size-5 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {v.codigo}{' '}
+                    <span className="font-normal text-muted-foreground">
+                      · {new Date(v.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {nome(v.vendedor_id)}
+                    {v.cliente_id ? ` · ${clientes.get(v.cliente_id) ?? ''}` : ''} · {CANAL[v.canal]}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold tabular-nums">{reais(v.total)}</p>
+                  <Badge variant="secondary" className={cn(v.status === 'cancelada' && 'bg-destructive/10 text-destructive', v.status === 'finalizada' && 'bg-positivo/10 text-positivo')}>
+                    {STATUS_VENDA[v.status]}
+                  </Badge>
+                </div>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </div>
   )
 }

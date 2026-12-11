@@ -1,9 +1,14 @@
 // Consulta de estoque no caixa: busca por nome, referência, código ou EAN.
 // Mostra cada produto com preço e a grade cor × tamanho com o saldo da loja.
 import { useState, type FormEvent } from 'react'
-import { useCaixa } from '../../lib/caixa'
-import { reais } from '../../lib/formato'
-import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
+import { Loader2, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useCaixa } from '@/lib/caixa'
+import { reais } from '@/lib/formato'
+import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+import { Aviso, Topo } from './ui'
 
 type Linha = {
   sku_id: string
@@ -83,57 +88,54 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
   }
 
   return (
-    <main className="pagina">
-      <header className="topo">
-        <div>
-          <strong>Consultar estoque</strong>
-          <span>{terminal?.caixa_nome} · saldo desta loja</span>
-        </div>
-        <button className="link" onClick={onVoltar}>
-          Voltar
-        </button>
-      </header>
-
-      <form className="bipar" onSubmit={buscar}>
-        <input
-          autoFocus
-          className="campo-codigo"
-          placeholder="Nome, referência ou código (pode bipar)"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
-        <button className="primario" disabled={ocupado}>
-          Buscar
-        </button>
-      </form>
-      {erro && <p className="erro">{erro}</p>}
-      {produtos?.length === 0 && <p className="vazio">Nada encontrado.</p>}
-
-      <section className="lista">
-        {produtos?.map((p) => (
-          <div key={p.referencia} className="cartao produto">
-            <div className="produto-topo">
-              <div>
-                <strong>{p.descricao}</strong>
-                <span className="suave"> · {p.referencia}</span>
-              </div>
-              <strong className="preco">{p.preco != null ? reais(p.preco) : 'sem preço'}</strong>
-            </div>
-            {p.cores.length === 0 && <p className="suave">Sem saldo nesta loja.</p>}
-            {p.cores.map((c) => (
-              <div key={c.cor} className="grade">
-                <span className="grade-cor">{c.cor}</span>
-                {c.tamanhos.map((t) => (
-                  <span key={t.tamanho} className={`chip ${t.saldo > 0 ? '' : 'zerado'}`}>
-                    {t.tamanho} <b>{t.saldo}</b>
-                  </span>
-                ))}
-              </div>
-            ))}
-            {p.outrosLocais > 0 && <p className="suave">+ {p.outrosLocais} em outros locais</p>}
+    <div className="min-h-screen bg-background">
+      <Topo titulo="Consultar estoque" subtitulo={`${terminal?.caixa_nome ?? ''} · saldo desta loja`} onVoltar={onVoltar} />
+      <main className="mx-auto w-full max-w-4xl space-y-5 p-4 sm:p-6">
+        <form className="flex gap-2" onSubmit={buscar}>
+          <div className="relative flex-1">
+            <Search className="absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+            <Input autoFocus className="h-14 rounded-xl pl-12 text-lg" placeholder="Nome, referência ou código (pode bipar)" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
-        ))}
-      </section>
-    </main>
+          <Button className="h-14 px-6 text-base" disabled={ocupado}>
+            {ocupado ? <Loader2 className="animate-spin" /> : <Search />} Buscar
+          </Button>
+        </form>
+        <Aviso>{erro}</Aviso>
+        {produtos?.length === 0 && <Aviso tipo="info">Nada encontrado.</Aviso>}
+
+        <div className="space-y-3">
+          {produtos?.map((p) => (
+            <div key={p.referencia} className="space-y-4 rounded-2xl border bg-card p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{p.descricao}</p>
+                  <p className="text-sm text-muted-foreground">Ref. {p.referencia}</p>
+                </div>
+                <p className={cn('text-xl font-semibold tabular-nums', p.preco == null && 'text-base text-destructive')}>{p.preco != null ? reais(p.preco) : 'sem preço'}</p>
+              </div>
+              {p.cores.length === 0 && <p className="text-sm text-muted-foreground">Sem saldo nesta loja.</p>}
+              {p.cores.map((c) => (
+                <div key={c.cor} className="flex flex-wrap items-center gap-2">
+                  <span className="w-28 shrink-0 text-sm font-medium">{c.cor}</span>
+                  {c.tamanhos.map((t) => (
+                    <span
+                      key={t.tamanho}
+                      className={cn(
+                        'inline-flex min-w-16 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-sm',
+                        t.saldo > 0 ? 'bg-card' : 'bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {t.tamanho}
+                      <b className={cn('tabular-nums', t.saldo > 0 ? 'text-positivo' : '')}>{t.saldo}</b>
+                    </span>
+                  ))}
+                </div>
+              ))}
+              {p.outrosLocais > 0 && <p className="text-xs text-muted-foreground">+ {p.outrosLocais} em outros locais</p>}
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
   )
 }

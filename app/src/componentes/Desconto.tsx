@@ -1,6 +1,10 @@
-// Desconto em R$ ou % (no item ou no total da venda).
+// Desconto em R$ ou % (no item ou no total da venda), numa janela.
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { lerReais, reais } from '../lib/formato'
+import { cn } from '@/lib/utils'
+import { Janela } from '@/paginas/caixa/ui'
 
 type Props = {
   titulo: string
@@ -17,32 +21,46 @@ export default function Desconto({ titulo, base, onAplicar, onCancelar }: Props)
   const desconto = !valido ? 0 : modo === 'percentual' ? Math.round(base * v) / 100 : v
 
   return (
-    <form
-      className="cartao"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (valido) onAplicar(modo, v)
-      }}
-    >
-      <h1>{titulo}</h1>
-      <p className="suave">Sobre {reais(base)}</p>
-      <div className="alternar">
-        <button type="button" className={modo === 'percentual' ? 'ativo' : ''} onClick={() => setModo('percentual')}>
-          %
-        </button>
-        <button type="button" className={modo === 'valor' ? 'ativo' : ''} onClick={() => setModo('valor')}>
-          R$
-        </button>
-      </div>
-      <input inputMode="decimal" autoFocus placeholder={modo === 'percentual' ? 'Ex.: 10' : 'Ex.: 15,00'} value={texto} onChange={(e) => setTexto(e.target.value)} />
-      {texto && (valido ? <p>Desconto: <strong>{reais(desconto)}</strong> → fica {reais(base - desconto)}</p> : <p className="erro">Valor inválido.</p>)}
-      <p className="suave">Para tirar o desconto, aplique 0.</p>
-      <button className="primario" disabled={!valido || texto === ''}>
-        Aplicar desconto
-      </button>
-      <button type="button" className="link" onClick={onCancelar}>
-        Voltar
-      </button>
-    </form>
+    <Janela titulo={titulo} descricao={`Sobre ${reais(base)}. Para tirar o desconto, aplique 0.`} onFechar={onCancelar}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (valido) onAplicar(modo, v)
+        }}
+      >
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+          {(['percentual', 'valor'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setModo(m)}
+              className={cn('rounded-lg py-2 text-sm font-semibold transition-colors', modo === m ? 'bg-card shadow-xs' : 'text-muted-foreground')}
+            >
+              {m === 'percentual' ? '%' : 'R$'}
+            </button>
+          ))}
+        </div>
+        <Input
+          inputMode="decimal"
+          autoFocus
+          className="h-14 text-center text-2xl font-semibold"
+          placeholder={modo === 'percentual' ? 'Ex.: 10' : 'Ex.: 15,00'}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        {texto &&
+          (valido ? (
+            <p className="text-center text-sm">
+              Desconto de <strong>{reais(desconto)}</strong> → fica <strong>{reais(base - desconto)}</strong>
+            </p>
+          ) : (
+            <p className="text-center text-sm text-destructive">Valor inválido.</p>
+          ))}
+        <Button className="h-12 w-full text-base" disabled={!valido || texto === ''}>
+          Aplicar desconto
+        </Button>
+      </form>
+    </Janela>
   )
 }

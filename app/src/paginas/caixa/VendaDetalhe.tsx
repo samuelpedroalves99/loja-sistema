@@ -1,10 +1,15 @@
 // Detalhe de uma venda no histórico: itens, descontos, pagamentos e trocas.
 // Ações: imprimir comprovante, enviar no WhatsApp da cliente e fazer troca.
 import { useEffect, useState } from 'react'
-import { useCaixa } from '../../lib/caixa'
-import { reais } from '../../lib/formato'
-import { descreverSkus, type SkuInfo } from '../../lib/skus'
-import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
+import { Loader2, MessageCircle, Printer, RefreshCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useCaixa } from '@/lib/caixa'
+import { reais } from '@/lib/formato'
+import { descreverSkus, type SkuInfo } from '@/lib/skus'
+import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+import { Aviso, Topo } from './ui'
 import { CANAL, STATUS_VENDA } from './Historico'
 
 type Venda = {
@@ -86,7 +91,8 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
     })().catch((e) => setErro(mensagemErro(e)))
   }, [vendaId])
 
-  if (!v || !terminal) return <main className="centro">{erro || 'Carregando venda…'}</main>
+  if (!v || !terminal)
+    return <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">{erro || <Loader2 className="size-5 animate-spin" />}</main>
 
   const vendedora = pessoas.find((p) => p.id === v.vendedor_id)?.nome ?? ''
   const ativos = itens.filter((i) => i.status === 'ativo')
@@ -113,110 +119,108 @@ export default function VendaDetalhe({ vendaId, pessoas, onVoltar, onTrocar }: {
   }
 
   return (
-    <main className="pagina">
-      <header className="topo nao-imprimir">
-        <div>
-          <strong>Venda {v.codigo}</strong>
-          <span>{STATUS_VENDA[v.status]}</span>
-        </div>
-        <button className="link" onClick={onVoltar}>
-          Voltar
-        </button>
-      </header>
-      {erro && <p className="erro">{erro}</p>}
+    <div className="min-h-screen bg-background print:bg-white">
+      <Topo titulo={`Venda ${v.codigo}`} subtitulo={STATUS_VENDA[v.status]} onVoltar={onVoltar} />
+      <main className="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_300px] print:block print:p-0">
+        <Aviso>{erro}</Aviso>
 
-      <div className="cartao largo comprovante-venda">
-        <p className="suave">{terminal.empresa_nome}</p>
-        <h1>Venda {v.codigo}</h1>
-        <p>
-          {data} · {vendedora} · {CANAL[v.canal]}
-          {cliente && ` · ${cliente.nome}`}
-        </p>
-        {v.status === 'cancelada' && (
-          <p className="erro">
-            CANCELADA em {new Date(v.cancelada_em!).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}: {v.motivo_cancelamento}
-          </p>
-        )}
+        {/* cupom */}
+        <div className="space-y-5 rounded-3xl border bg-card p-6 shadow-xs print:border-0 print:shadow-none">
+          <div className="text-center">
+            <p className="text-sm text-muted-foreground">{terminal.empresa_nome}</p>
+            <p className="text-2xl font-semibold tracking-tight">Venda {v.codigo}</p>
+            <p className="text-sm text-muted-foreground">
+              {data} · {vendedora} · {CANAL[v.canal]}
+              {cliente && ` · ${cliente.nome}`}
+            </p>
+          </div>
+          {v.status === 'cancelada' && (
+            <Aviso>
+              CANCELADA em {new Date(v.cancelada_em!).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}: {v.motivo_cancelamento}
+            </Aviso>
+          )}
 
-        <table className="tabela-cupom">
-          <tbody>
+          <ul className="divide-y border-y border-dashed">
             {itens.map((i) => {
               const s = skus.get(i.sku_id)
               const dev = devolvido(i.id)
               return (
-                <tr key={i.id} className={i.status !== 'ativo' ? 'cancelado' : ''}>
-                  <td>
-                    {i.quantidade}× {s?.descricao}
-                    <small>
+                <li key={i.id} className={cn('flex justify-between gap-4 py-3', i.status !== 'ativo' && 'opacity-50')}>
+                  <div className="min-w-0">
+                    <p className={cn('font-medium', i.status !== 'ativo' && 'line-through')}>
+                      {i.quantidade}× {s?.descricao}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
                       {s?.cor} · {s?.tamanho} · {s?.codigo_sku}
                       {i.status !== 'ativo' && ' · item cancelado'}
                       {dev > 0 && ` · ${dev} trocada(s)`}
-                    </small>
-                  </td>
-                  <td className="num">
-                    {Number(i.desconto_valor) > 0 && <small className="desc-valor">− {reais(i.desconto_valor)}</small>}
-                    {reais(Number(i.valor_bruto) - Number(i.desconto_valor))}
-                  </td>
-                </tr>
+                    </p>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    {Number(i.desconto_valor) > 0 && <p className="text-xs text-destructive">− {reais(i.desconto_valor)}</p>}
+                    <p>{reais(Number(i.valor_bruto) - Number(i.desconto_valor))}</p>
+                  </div>
+                </li>
               )
             })}
-          </tbody>
-          <tfoot>
+          </ul>
+
+          <div className="space-y-1.5 text-sm">
             {descontos > 0 && (
-              <tr>
-                <td>Descontos</td>
-                <td className="num desc-valor">− {reais(descontos)}</td>
-              </tr>
+              <div className="flex justify-between text-destructive">
+                <span>Descontos</span>
+                <span className="tabular-nums">− {reais(descontos)}</span>
+              </div>
             )}
-            <tr className="total-linha">
-              <td>Total</td>
-              <td className="num">{reais(v.total)}</td>
-            </tr>
+            <div className="flex justify-between text-lg font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums">{reais(v.total)}</span>
+            </div>
             {pags.map((p, k) => (
-              <tr key={k}>
-                <td>
+              <div key={k} className="flex justify-between text-muted-foreground">
+                <span>
                   {FORMA[p.forma] ?? p.forma}
                   {p.parcelas > 1 ? ` (${p.parcelas}x)` : ''}
-                </td>
-                <td className="num">{reais(p.valor)}</td>
-              </tr>
+                </span>
+                <span className="tabular-nums">{reais(p.valor)}</span>
+              </div>
             ))}
             {Number(v.troco) > 0 && (
-              <tr>
-                <td>Troco</td>
-                <td className="num">{reais(v.troco)}</td>
-              </tr>
-            )}
-          </tfoot>
-        </table>
-
-        {devs.map((d) => (
-          <p key={d.numero} className="aviso">
-            Troca nº {d.numero} em {new Date(d.criado_em).toLocaleDateString('pt-BR')}: {reais(d.valor_total)} em crédito ({d.motivo})
-          </p>
-        ))}
-      </div>
-
-      {v.status === 'finalizada' && (
-        <div className="cartao largo nao-imprimir">
-          <div className="acoes-linha">
-            <button className="secundario" onClick={() => window.print()}>
-              Imprimir comprovante
-            </button>
-            {podeTrocar && (
-              <button className="primario" onClick={() => onTrocar(v.codigo)}>
-                Fazer troca desta venda
-              </button>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Troco</span>
+                <span className="tabular-nums">{reais(v.troco)}</span>
+              </div>
             )}
           </div>
-          <div className="linha-form">
-            <input inputMode="tel" placeholder="Telefone da cliente com DDD" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
-            <button className="secundario" disabled={telefone.replace(/\D/g, '').length < 10} onClick={enviarWhatsApp}>
-              Enviar no WhatsApp
-            </button>
-          </div>
+
+          {devs.map((d) => (
+            <Aviso key={d.numero} tipo="info">
+              Troca nº {d.numero} em {new Date(d.criado_em).toLocaleDateString('pt-BR')}: {reais(d.valor_total)} em crédito ({d.motivo})
+            </Aviso>
+          ))}
         </div>
-      )}
-    </main>
+
+        {/* ações */}
+        {v.status === 'finalizada' && (
+          <aside className="space-y-3 print:hidden">
+            {podeTrocar && (
+              <Button className="h-12 w-full text-base" onClick={() => onTrocar(v.codigo)}>
+                <RefreshCcw /> Fazer troca desta venda
+              </Button>
+            )}
+            <Button variant="outline" className="h-11 w-full" onClick={() => window.print()}>
+              <Printer /> Imprimir comprovante
+            </Button>
+            <div className="space-y-2 rounded-2xl border bg-card p-4">
+              <p className="text-sm font-medium">Enviar no WhatsApp</p>
+              <Input inputMode="tel" className="h-11" placeholder="Telefone com DDD" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+              <Button variant="outline" className="w-full" disabled={telefone.replace(/\D/g, '').length < 10} onClick={enviarWhatsApp}>
+                <MessageCircle /> Enviar
+              </Button>
+            </div>
+          </aside>
+        )}
+      </main>
+    </div>
   )
 }

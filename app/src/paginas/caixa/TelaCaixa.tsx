@@ -1,58 +1,67 @@
-// Tela do computador do caixa. Sem login de vendedora: o caixa é do dia.
+// Tela inicial do caixa (visual novo, etapa 5e). O caixa é do dia, sem login de vendedora.
 // Caixa fechado → Abrir caixa: código de quem abre + troco (sem PIN).
-// Caixa aberto  → Vender (código da vendedora → venda) / vendas em espera / Consultar estoque /
-//                 Fechar caixa (contado + PIN do gerente).
+// Caixa aberto  → Nova venda (código da vendedora) / Troca / Vendas / Estoque / Fechar caixa.
+// Venda única (5d): se o caixa tem uma venda em andamento, a tela volta direto para ela.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import IdentificarVendedor from '../../componentes/IdentificarVendedor'
-import PinGerente from '../../componentes/PinGerente'
-import { useCaixa } from '../../lib/caixa'
-import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
-import { lerReais, reais } from '../../lib/formato'
+import { History, Loader2, LockKeyhole, LogOut, PackageSearch, RefreshCcw, ShoppingBag, Store, UserRound, Wallet } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import IdentificarVendedor from '@/componentes/IdentificarVendedor'
+import PinGerente from '@/componentes/PinGerente'
+import { useCaixa } from '@/lib/caixa'
+import { lerReais, reais } from '@/lib/formato'
+import { hintErro, mensagemErro, supabaseCaixa } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
 import Estoque from './Estoque'
-import Venda from './Venda'
-import Troca from './Troca'
 import Historico from './Historico'
+import Troca from './Troca'
+import Venda from './Venda'
+import { Aviso, Bloco, Janela } from './ui'
 
-type Modo =
-  | 'menu' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin'
-  | 'vender-codigo' | 'retomar-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
-
-type EmEspera = { id: string; numero: number; codigo: string; total: number; vendedor_id: string; vendedor: string }
+type Modo = 'inicio' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin' | 'vender-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
 
 export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void }) {
   const { terminal, recarregar } = useCaixa()
-  const [modo, setModo] = useState<Modo>('menu')
+  const [modo, setModo] = useState<Modo>('inicio')
   const [valorTexto, setValorTexto] = useState('')
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [venda, setVenda] = useState<{ id: string; vendedor: string } | null>(null)
-  const [retomar, setRetomar] = useState<EmEspera | null>(null)
-  const [trocaNumero, setTrocaNumero] = useState<string | undefined>(undefined)
-  const [emEspera, setEmEspera] = useState<EmEspera[]>([])
+  const [trocaCodigo, setTrocaCodigo] = useState<string | undefined>(undefined)
+  const [procurando, setProcurando] = useState(true)
   const sessaoId = terminal?.sessao_id
 
-  // Vendas abertas neste caixa (em espera)
-  const carregarEspera = useCallback(async () => {
-    if (!sessaoId) return setEmEspera([])
-    const { data } = await supabaseCaixa
-      .from('venda')
-      .select('id, numero, codigo, total, vendedor_id')
-      .eq('sessao_id', sessaoId)
-      .eq('status', 'aberta')
-      .order('numero')
-    const lista = data ?? []
-    const { data: pessoas } = await supabaseCaixa
-      .from('usuario_empresa')
-      .select('id, nome')
-      .in('id', [...new Set(lista.map((v) => v.vendedor_id))])
-    setEmEspera(lista.map((v) => ({ ...v, total: Number(v.total), vendedor: pessoas?.find((p) => p.id === v.vendedor_id)?.nome ?? '' })))
+  // Venda em andamento neste caixa (só pode haver uma)
+  const vendaEmAndamento = useCallback(async () => {
+    if (!sessaoId) return null
+    const { data } = await supabaseCaixa.from('venda').select('id, vendedor_id').eq('sessao_id', sessaoId).eq('status', 'aberta').limit(1).maybeSingle()
+    if (!data) return null
+    const { data: p } = await supabaseCaixa.from('usuario_empresa').select('nome').eq('id', data.vendedor_id).maybeSingle()
+    return { id: data.id, vendedor: p?.nome ?? '' }
   }, [sessaoId])
 
   useEffect(() => {
-    if (modo === 'menu') carregarEspera()
-  }, [modo, carregarEspera])
+    let vivo = true
+    vendaEmAndamento()
+      .then((v) => {
+        if (vivo && v) {
+          setVenda(v)
+          setModo('venda')
+        }
+      })
+      .finally(() => vivo && setProcurando(false))
+    return () => {
+      vivo = false
+    }
+  }, [vendaEmAndamento])
 
-  if (!terminal) return null
+  if (!terminal || procurando)
+    return (
+      <main className="grid min-h-screen place-items-center">
+        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      </main>
+    )
   const t = terminal
   const aberto = !!t.sessao_id
   const valor = lerReais(valorTexto)
@@ -64,23 +73,15 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     setModo(proximo)
   }
 
-  function validarValor(e: FormEvent) {
-    e.preventDefault()
-    setErro('')
-    if (!(valor >= 0)) {
-      setErro('Informe o valor em dinheiro (pode ser 0).')
-      return false
-    }
-    return true
-  }
-
   async function abrir(e: FormEvent) {
-    if (!validarValor(e)) return
+    e.preventDefault()
+    if (!(valor >= 0)) return setErro('Informe o valor em dinheiro (pode ser 0).')
+    setErro('')
     try {
       const { error } = await supabaseCaixa.rpc('abrir_caixa', { p_caixa_id: t.caixa_id, p_valor_abertura: valor })
       if (error) throw error
       setAviso(`Caixa aberto com ${reais(valor)}. Boas vendas!`)
-      setModo('menu')
+      setModo('inicio')
     } catch (err) {
       setErro(mensagemErro(err))
     }
@@ -95,62 +96,19 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
       setVenda({ id: data as string, vendedor: nome })
       setModo('venda')
     } catch (err) {
+      // já existe uma venda em andamento: volta para ela
+      if (hintErro(err) === 'venda_em_andamento') {
+        const v = await vendaEmAndamento()
+        if (v) {
+          setVenda(v)
+          setModo('venda')
+          return
+        }
+      }
       setErro(mensagemErro(err))
-      setModo('menu')
+      setModo('inicio')
     }
   }
-
-  function abrirEmEspera(v: EmEspera) {
-    if (t.operador?.id === v.vendedor_id) {
-      setVenda({ id: v.id, vendedor: v.vendedor })
-      setModo('venda')
-    } else {
-      setRetomar(v)
-      setModo('retomar-codigo')
-    }
-  }
-
-  async function sairDaVenda() {
-    setVenda(null)
-    setModo('menu')
-    await recarregar()
-  }
-
-  if (modo === 'venda' && venda) {
-    return (
-      <Venda
-        key={venda.id}
-        vendaId={venda.id}
-        vendedorNome={venda.vendedor}
-        onSair={sairDaVenda}
-        onNovaVenda={() => {
-          setVenda(null)
-          setModo('vender-codigo')
-        }}
-      />
-    )
-  }
-  if (modo === 'estoque') return <Estoque onVoltar={() => setModo('menu')} />
-  if (modo === 'troca')
-    return (
-      <Troca
-        codigoInicial={trocaNumero}
-        onVoltar={() => {
-          setTrocaNumero(undefined)
-          setModo('menu')
-        }}
-      />
-    )
-  if (modo === 'historico')
-    return (
-      <Historico
-        onVoltar={() => setModo('menu')}
-        onTrocar={(n) => {
-          setTrocaNumero(n)
-          setModo('troca')
-        }}
-      />
-    )
 
   async function fechar(autorizacaoId: string) {
     setErro('')
@@ -165,147 +123,153 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     } catch (err) {
       setErro(mensagemErro(err))
     }
-    setModo('menu')
+    setModo('inicio')
     await recarregar()
   }
 
+  const voltarAoInicio = async () => {
+    setVenda(null)
+    setModo('inicio')
+    await recarregar()
+  }
+
+  if (modo === 'venda' && venda)
+    return (
+      <Venda
+        key={venda.id}
+        vendaId={venda.id}
+        vendedorNome={venda.vendedor}
+        onSair={voltarAoInicio}
+        onNovaVenda={() => {
+          setVenda(null)
+          setModo('vender-codigo')
+        }}
+      />
+    )
+  if (modo === 'estoque') return <Estoque onVoltar={() => setModo('inicio')} />
+  if (modo === 'troca')
+    return (
+      <Troca
+        codigoInicial={trocaCodigo}
+        onVoltar={() => {
+          setTrocaCodigo(undefined)
+          setModo('inicio')
+        }}
+      />
+    )
+  if (modo === 'historico')
+    return (
+      <Historico
+        onVoltar={() => setModo('inicio')}
+        onTrocar={(c) => {
+          setTrocaCodigo(c)
+          setModo('troca')
+        }}
+      />
+    )
+
+  const hora = new Date().getHours()
+  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'
+
   return (
-    <main className="pagina">
-      <header className="topo">
-        <div>
-          <strong>
-            {t.empresa_nome} · {t.caixa_nome}
-          </strong>
-          <span>caixa {aberto ? 'aberto' : 'fechado'}</span>
+    <div className="min-h-screen bg-background">
+      <header className="flex items-center gap-3 border-b bg-card px-4 py-3 sm:px-6">
+        <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <Store className="size-5" />
         </div>
-        <span className={`selo ${aberto ? 'aberto' : ''}`}>{aberto ? 'ABERTO' : 'FECHADO'}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate font-semibold">{t.empresa_nome}</p>
+          <p className="truncate text-xs text-muted-foreground">{t.caixa_nome}</p>
+        </div>
+        {t.operador && (
+          <span className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
+            <UserRound className="size-4" /> {t.operador.nome}
+          </span>
+        )}
+        <Badge variant="secondary" className={cn('px-3 py-1', aberto ? 'bg-positivo/10 text-positivo' : 'bg-muted text-muted-foreground')}>
+          <span className={cn('mr-1.5 inline-block size-2 rounded-full', aberto ? 'bg-positivo' : 'bg-muted-foreground/50')} />
+          {aberto ? 'Caixa aberto' : 'Caixa fechado'}
+        </Badge>
+        <Button variant="ghost" size="sm" onClick={onAreaGerente} title="Voltar à escolha Gestão / Caixa">
+          <LogOut /> <span className="hidden sm:inline">Sair do caixa</span>
+        </Button>
       </header>
 
-      {aviso && <p className="aviso">{aviso}</p>}
-      {erro && modo === 'menu' && <p className="erro">{erro}</p>}
-
-      {modo === 'menu' && !aberto && (
-        <section className="menu">
-          <button className="bloco grande" onClick={() => comecar('abrir-codigo')}>
-            Abrir caixa
-            <small>informe o troco da gaveta</small>
-          </button>
-        </section>
-      )}
-
-      {modo === 'menu' && aberto && (
-        <section className="menu">
-          <button className="bloco grande principal" onClick={() => comecar('vender-codigo')}>
-            <span className="icone">🛍️</span>
-            Nova venda
-          </button>
-          <button className="bloco grande" onClick={() => comecar('estoque')}>
-            <span className="icone">🔎</span>
-            Consultar estoque
-          </button>
-          <button className="bloco grande" onClick={() => comecar('troca')}>
-            <span className="icone">🔄</span>
-            Troca
-            <small>gera crédito para a cliente</small>
-          </button>
-          <button className="bloco grande" onClick={() => comecar('historico')}>
-            <span className="icone">🧾</span>
-            Vendas
-            <small>histórico e comprovantes</small>
-          </button>
-          <button className="bloco" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')}>
-            Fechar caixa
-            <small>precisa do PIN do gerente</small>
-          </button>
-        </section>
-      )}
-
-      {modo === 'menu' && aberto && emEspera.length > 0 && (
-        <section className="lista">
-          <p className="suave">Vendas em espera — toque para continuar</p>
-          {emEspera.map((v) => (
-            <button key={v.id} className="opcao" onClick={() => abrirEmEspera(v)}>
-              <strong>Venda {v.codigo} · {v.vendedor}</strong>
-              <span>{reais(v.total)}</span>
-            </button>
-          ))}
-        </section>
-      )}
-
-      {(modo === 'vender-codigo' || modo === 'retomar-codigo') && (
-        <div className="centro-baixo">
-          <IdentificarVendedor
-            titulo={modo === 'vender-codigo' ? 'Quem está vendendo?' : `Continuar a venda ${retomar?.codigo}`}
-            onIdentificado={async (nome) => {
-              if (modo === 'vender-codigo') await novaVenda(nome)
-              else if (retomar) {
-                setVenda({ id: retomar.id, vendedor: retomar.vendedor })
-                setModo('venda')
-              }
-            }}
-            onCancelar={() => setModo('menu')}
-          />
+      <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-8">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">{saudacao}!</h1>
+          <p className="text-muted-foreground">{aberto ? 'O que vamos fazer agora?' : 'Para vender, abra o caixa com o troco da gaveta.'}</p>
         </div>
-      )}
 
-      {(modo === 'abrir-codigo' || modo === 'fechar-codigo') && (
-        <div className="centro-baixo">
-          <IdentificarVendedor
-            titulo={modo === 'abrir-codigo' ? 'Quem está abrindo o caixa?' : 'Quem está fechando o caixa?'}
-            onIdentificado={async () => {
-              await recarregar()
-              setModo(modo === 'abrir-codigo' ? 'abrir-valor' : 'fechar-valor')
-            }}
-            onCancelar={() => setModo('menu')}
-          />
-        </div>
+        <Aviso tipo="ok">{aviso}</Aviso>
+        {modo === 'inicio' && <Aviso>{erro}</Aviso>}
+
+        {aberto ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Bloco icone={ShoppingBag} titulo="Nova venda" texto="Código da vendedora e bipar as peças" destaque className="min-h-44 sm:col-span-2 lg:row-span-2 [&_p:first-child]:text-2xl" onClick={() => comecar('vender-codigo')} />
+            <Bloco icone={RefreshCcw} titulo="Troca" texto="Gera crédito para a cliente" onClick={() => comecar('troca')} />
+            <Bloco icone={History} titulo="Vendas" texto="Histórico e comprovantes" onClick={() => comecar('historico')} />
+            <Bloco icone={PackageSearch} titulo="Estoque" texto="Preço e grade da peça" onClick={() => comecar('estoque')} />
+            <Bloco icone={LockKeyhole} titulo="Fechar caixa" texto="Precisa do PIN do gerente" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')} />
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Bloco icone={Wallet} titulo="Abrir caixa" texto="Informe o troco da gaveta" destaque className="min-h-44 sm:col-span-2 lg:row-span-2 [&_p:first-child]:text-2xl" onClick={() => comecar('abrir-codigo')} />
+            <Bloco icone={PackageSearch} titulo="Estoque" texto="Preço e grade da peça" onClick={() => comecar('estoque')} />
+            <Bloco icone={History} titulo="Vendas" texto="Histórico e comprovantes" onClick={() => comecar('historico')} />
+          </div>
+        )}
+      </main>
+
+      {(modo === 'vender-codigo' || modo === 'abrir-codigo' || modo === 'fechar-codigo') && (
+        <IdentificarVendedor
+          titulo={modo === 'vender-codigo' ? 'Quem está vendendo?' : modo === 'abrir-codigo' ? 'Quem está abrindo o caixa?' : 'Quem está fechando o caixa?'}
+          onIdentificado={async (nome) => {
+            if (modo === 'vender-codigo') return novaVenda(nome)
+            await recarregar()
+            setModo(modo === 'abrir-codigo' ? 'abrir-valor' : 'fechar-valor')
+          }}
+          onCancelar={() => setModo('inicio')}
+        />
       )}
 
       {(modo === 'abrir-valor' || modo === 'fechar-valor') && (
-        <div className="centro-baixo">
+        <Janela
+          titulo={modo === 'abrir-valor' ? 'Abrir caixa' : 'Fechar caixa'}
+          descricao={modo === 'abrir-valor' ? 'Quanto tem de dinheiro na gaveta para começar (troco)?' : 'Conte só o dinheiro da gaveta. Cartão e Pix o sistema já sabe.'}
+          onFechar={() => setModo('inicio')}
+        >
           <form
-            className="cartao"
+            className="space-y-4"
             onSubmit={(e) => {
-              if (modo === 'abrir-valor') abrir(e)
-              else if (validarValor(e)) setModo('fechar-pin')
+              if (modo === 'abrir-valor') return abrir(e)
+              e.preventDefault()
+              if (!(valor >= 0)) return setErro('Informe quanto dinheiro tem na gaveta (pode ser 0).')
+              setErro('')
+              setModo('fechar-pin')
             }}
           >
-            <h1>{modo === 'abrir-valor' ? 'Abrir caixa' : 'Fechar caixa'}</h1>
-            <label>
-              {modo === 'abrir-valor' ? 'Dinheiro na gaveta para começar (troco)' : 'Conte o dinheiro da gaveta: quanto tem?'}
-              <input inputMode="decimal" autoFocus placeholder="0,00" value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} />
-            </label>
-            {modo === 'fechar-valor' && <p className="suave">Conte só o dinheiro. Cartão e Pix o sistema já sabe.</p>}
-            {erro && <p className="erro">{erro}</p>}
-            <button className="primario">{modo === 'abrir-valor' ? 'Abrir caixa' : 'Continuar'}</button>
-            <button type="button" className="link" onClick={() => setModo('menu')}>
-              Cancelar
-            </button>
+            <div className="relative">
+              <span className="absolute top-1/2 left-4 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
+              <Input inputMode="decimal" autoFocus placeholder="0,00" className="h-14 pl-12 text-2xl font-semibold" value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} />
+            </div>
+            <Aviso>{erro}</Aviso>
+            <Button className="h-12 w-full text-base">{modo === 'abrir-valor' ? 'Abrir caixa' : 'Continuar para o PIN'}</Button>
           </form>
-        </div>
+        </Janela>
       )}
 
       {modo === 'fechar-pin' && (
-        <div className="centro-baixo">
-          <PinGerente
-            cliente={supabaseCaixa}
-            empresaId={t.empresa_id}
-            acao="fechar_caixa"
-            motivo={`Fechamento do ${t.caixa_nome}: ${reais(valor)} contados`}
-            titulo={`Fechar caixa com ${reais(valor)}`}
-            onAutorizado={fechar}
-            onCancelar={() => setModo('menu')}
-          />
-        </div>
+        <PinGerente
+          cliente={supabaseCaixa}
+          empresaId={t.empresa_id}
+          acao="fechar_caixa"
+          motivo={`Fechamento do ${t.caixa_nome}: ${reais(valor)} contados`}
+          titulo={`Fechar caixa com ${reais(valor)}`}
+          onAutorizado={fechar}
+          onCancelar={() => setModo('inicio')}
+        />
       )}
-
-      {modo === 'menu' && (
-        <p className="rodape">
-          <button className="link" onClick={onAreaGerente}>
-            Sair do caixa (ir para a Gestão)
-          </button>
-        </p>
-      )}
-    </main>
+    </div>
   )
 }

@@ -31,7 +31,7 @@ declare
     sku_pm   uuid;  sku_bm uuid;
     ean_pm   text;  ean2 text;
     ent      uuid;
-    cx1      uuid;  ses uuid;
+    cx1      uuid;  ses uuid;  cx2 uuid;  ses2 uuid;
     cli      uuid;
     v1       uuid;  v2 uuid;  v3 uuid;  v4 uuid;
     it1      uuid;  it4 uuid;
@@ -80,6 +80,7 @@ begin
         perform public.salvar_item_entrada(ent, sku_bm, 2, 40);
         perform public.finalizar_entrada(ent);
         insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 1') returning id into cx1;
+        insert into public.caixa (empresa_id, local_id, nome) values (emp_a, loja, 'Caixa 2') returning id into cx2;
         perform public.definir_meu_pin(emp_a, '123456');
 
         -- ---------------------------------------------------------------------
@@ -257,7 +258,16 @@ begin
         -- Duas vendas disputando a última peça
         -- ---------------------------------------------------------------------
         v2 := public.abrir_venda(ses);
-        v3 := public.abrir_venda(ses, 'whatsapp');
+        -- 5d: venda única por caixa — a segunda venda no MESMO caixa é recusada
+        begin
+            perform public.abrir_venda(ses);
+            r := r || E'\nFALHOU T24b segunda venda aberta no mesmo caixa deveria falhar';
+        exception when others then
+            get stacked diagnostics v_hint = pg_exception_hint;
+            r := r || case when v_hint = 'venda_em_andamento' then E'\nok     ' else E'\nFALHOU ' end || 'T24b venda única: 2ª venda no mesmo caixa recusada (hint venda_em_andamento)';
+        end;
+        ses2 := public.abrir_caixa(cx2, 0);                    -- a outra venda vem de outro caixa
+        v3 := public.abrir_venda(ses2, 'whatsapp');
         perform public.incluir_item(v2, '7891234567895');     -- BRA-M: saldo 1
         perform public.incluir_item(v3, '7891234567895');     -- também vê saldo 1
         perform public.registrar_pagamento(v3, 'pix', 100);

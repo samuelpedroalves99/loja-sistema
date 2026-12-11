@@ -1,23 +1,28 @@
-// Pagamento da venda: botões grandes por forma, valor sugerido = o que falta.
+// Pagamento da venda (visual novo): botões grandes por forma, valor sugerido = o que falta.
 // Pode misturar formas (ex.: parte no Pix, parte no dinheiro). Troco só em dinheiro.
 // Quando o que foi pago fecha o total, "Finalizar venda" baixa o estoque (no banco).
 // Crédito de troca: acha pelo código (8 letras/números) ou pelo telefone da cliente.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { lerReais, reais, reaisCampo } from '../../lib/formato'
-import { mensagemErro, supabaseCaixa } from '../../lib/supabase'
+import { Banknote, CheckCircle2, CreditCard, Link2, Loader2, QrCode, Search, Ticket, Trash2, Wallet, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { lerReais, reais, reaisCampo } from '@/lib/formato'
+import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
+import { Aviso, Janela, Placar, Topo } from './ui'
 
 type Pag = { id: string; forma: string; valor: number; parcelas: number }
 
-const FORMAS = [
-  { valor: 'dinheiro', nome: 'Dinheiro', icone: '💵' },
-  { valor: 'pix', nome: 'Pix', icone: '⚡' },
-  { valor: 'debito', nome: 'Débito', icone: '💳' },
-  { valor: 'credito', nome: 'Crédito', icone: '💳' },
-  { valor: 'link', nome: 'Link de pagamento', icone: '🔗' },
-  { valor: 'credito_loja', nome: 'Crédito de troca', icone: '🎟️' },
+const FORMAS: { valor: string; nome: string; icone: LucideIcon }[] = [
+  { valor: 'dinheiro', nome: 'Dinheiro', icone: Banknote },
+  { valor: 'pix', nome: 'Pix', icone: QrCode },
+  { valor: 'debito', nome: 'Débito', icone: Wallet },
+  { valor: 'credito', nome: 'Crédito', icone: CreditCard },
+  { valor: 'link', nome: 'Link de pagamento', icone: Link2 },
+  { valor: 'credito_loja', nome: 'Crédito de troca', icone: Ticket },
 ]
 type Vale = { vale_id: string; codigo: string; cliente: string; saldo: number; validade: string; vencido: boolean }
-const nomeForma = (f: string) => FORMAS.find((x) => x.valor === f)?.nome ?? f
+const formaDe = (f: string) => FORMAS.find((x) => x.valor === f)
 
 type Props = {
   vendaId: string
@@ -26,6 +31,16 @@ type Props = {
   empresaId: string
   onVoltar: () => void
   onFinalizada: (r: { numero: number; total: number; troco: number }) => void
+}
+
+// notas para "a cliente entregou": valor exato e as próximas notas redondas
+function sugestoesDinheiro(falta: number) {
+  const s = new Set<number>([falta])
+  for (const nota of [5, 10, 20, 50, 100, 200]) {
+    const v = Math.ceil(falta / nota) * nota
+    if (v > falta) s.add(v)
+  }
+  return [...s].sort((a, b) => a - b).slice(0, 4)
 }
 
 export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar, onFinalizada }: Props) {
@@ -41,12 +56,7 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
   const [vale, setVale] = useState<Vale | null>(null)
 
   const carregar = useCallback(async () => {
-    const { data, error } = await supabaseCaixa
-      .from('venda_pagamento')
-      .select('id, forma, valor, parcelas')
-      .eq('venda_id', vendaId)
-      .eq('status', 'ativo')
-      .order('criado_em')
+    const { data, error } = await supabaseCaixa.from('venda_pagamento').select('id, forma, valor, parcelas').eq('venda_id', vendaId).eq('status', 'ativo').order('criado_em')
     if (error) throw error
     setPags((data ?? []) as Pag[])
   }, [vendaId])
@@ -83,8 +93,7 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
     const q = supabaseCaixa.from('vale_saldo').select('vale_id, codigo, cliente, saldo, validade, vencido').eq('empresa_id', empresaId)
     const { data, error } = tel.length >= 10 && tel.length === t.replace(/[\s()-]/g, '').length ? await q.eq('telefone', tel) : await q.eq('codigo', t)
     if (error) return setErro(mensagemErro(error))
-    const lista = ((data ?? []) as Vale[]).map((v) => ({ ...v, saldo: Number(v.saldo) })).filter((v) => v.saldo > 0)
-    setVales(lista)
+    setVales(((data ?? []) as Vale[]).map((v) => ({ ...v, saldo: Number(v.saldo) })).filter((v) => v.saldo > 0))
   }
 
   function usarVale(v: Vale) {
@@ -92,9 +101,7 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
     setValorTexto(reaisCampo(Math.min(v.saldo, falta)))
   }
 
-  async function registrar(e: FormEvent) {
-    e.preventDefault()
-    const valor = lerReais(valorTexto)
+  async function registrar(valor: number) {
     if (!(valor > 0)) return setErro('Informe o valor.')
     setErro('')
     setOcupado(true)
@@ -146,140 +153,173 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
   }
 
   const parcelado = forma === 'credito' || forma === 'link'
+  const valorDigitado = lerReais(valorTexto)
+  const fechou = falta === 0 && pags.length > 0
+  const F = forma ? formaDe(forma) : null
 
   return (
-    <main className="pagina">
-      <header className="topo">
-        <div>
-          <strong>Pagamento · venda {codigo}</strong>
-          <span>Total {reais(total)}</span>
-        </div>
-        <button className="link" onClick={onVoltar}>
-          Voltar para os itens
-        </button>
-      </header>
+    <div className="min-h-screen bg-background">
+      <Topo titulo={`Pagamento · venda ${codigo}`} subtitulo="Escolha a forma. Dá para misturar formas." onVoltar={onVoltar} voltarTexto="Itens" />
 
-      <div className="placar">
-        <div>
-          <span>Total</span>
-          <strong>{reais(total)}</strong>
-        </div>
-        <div>
-          <span>Pago</span>
-          <strong>{reais(pago)}</strong>
-        </div>
-        <div className={falta > 0 ? 'destaque-falta' : 'destaque-ok'}>
-          <span>{falta > 0 ? 'Falta' : troco > 0 ? 'Troco' : 'Tudo pago'}</span>
-          <strong>{reais(falta > 0 ? falta : troco)}</strong>
-        </div>
-      </div>
+      <main className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6">
+        <Placar
+          itens={[
+            { rotulo: 'Total', valor: reais(total) },
+            { rotulo: 'Pago', valor: reais(pago) },
+            { rotulo: falta > 0 ? 'Falta' : troco > 0 ? 'Troco' : 'Tudo pago', valor: reais(falta > 0 ? falta : troco), tom: falta > 0 ? 'falta' : 'ok' },
+          ]}
+        />
 
-      {erro && <p className="erro">{erro}</p>}
+        <Aviso>{!forma && erro}</Aviso>
 
-      {pags.length > 0 && (
-        <section className="lista">
-          {pags.map((p) => (
-            <div key={p.id} className="linha">
-              <div>
-                <strong>{nomeForma(p.forma)}</strong>
-                <span>{p.parcelas > 1 ? `${p.parcelas}x` : 'à vista'}</span>
-              </div>
-              <div className="acoes-linha">
-                <strong>{reais(p.valor)}</strong>
-                <button className="mini perigo" disabled={ocupado} onClick={() => remover(p)}>
-                  Remover
-                </button>
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
+        {pags.length > 0 && (
+          <ul className="divide-y rounded-2xl border bg-card">
+            {pags.map((p) => {
+              const f = formaDe(p.forma)
+              const Icone = f?.icone ?? Wallet
+              return (
+                <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                  <Icone className="size-5 text-primary" />
+                  <div className="flex-1">
+                    <p className="font-medium">{f?.nome ?? p.forma}</p>
+                    <p className="text-xs text-muted-foreground">{p.parcelas > 1 ? `${p.parcelas}x` : 'à vista'}</p>
+                  </div>
+                  <p className="font-semibold tabular-nums">{reais(p.valor)}</p>
+                  <Button variant="ghost" size="icon" title="Remover" className="text-destructive hover:text-destructive" disabled={ocupado} onClick={() => remover(p)}>
+                    <Trash2 />
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
 
-      {falta > 0 && !forma && (
-        <section className="formas">
-          {FORMAS.map((f) => (
-            <button key={f.valor} className="bloco" disabled={ocupado} onClick={() => escolher(f.valor)}>
-              <span className="icone">{f.icone}</span>
-              {f.nome}
-            </button>
-          ))}
-        </section>
-      )}
-
-      {forma === 'credito_loja' && !vale && (
-        <div className="centro-baixo">
-          <form className="cartao" onSubmit={procurarVale}>
-            <h1>Crédito de troca</h1>
-            <label>
-              Código do crédito ou telefone da cliente
-              <input autoFocus value={buscaVale} onChange={(e) => setBuscaVale(e.target.value)} placeholder="Ex.: K7MP2QXA ou 11999999999" />
-            </label>
-            <button className="primario">Procurar</button>
-            {vales?.length === 0 && <p className="erro">Nenhum crédito com saldo encontrado.</p>}
-            {vales?.map((v) => (
-              <button key={v.vale_id} type="button" className="opcao" disabled={v.vencido} onClick={() => usarVale(v)}>
-                <div className="coluna">
-                  <strong>{v.cliente} · {v.codigo}</strong>
-                  <span>
-                    {v.vencido ? 'VENCIDO em ' : 'válido até '}
-                    {new Date(v.validade + 'T12:00:00').toLocaleDateString('pt-BR')}
-                  </span>
+        {falta > 0 && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {FORMAS.map((f) => (
+              <button
+                key={f.valor}
+                disabled={ocupado}
+                onClick={() => escolher(f.valor)}
+                className="flex items-center gap-3 rounded-2xl border bg-card p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md active:scale-[0.98] disabled:opacity-50"
+              >
+                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary">
+                  <f.icone className="size-6 text-primary" />
                 </div>
-                <strong>{reais(v.saldo)}</strong>
+                <span className="font-semibold">{f.nome}</span>
               </button>
             ))}
-            <button type="button" className="link" onClick={() => setForma(null)}>
-              Escolher outra forma
-            </button>
+          </div>
+        )}
+
+        {fechou && (
+          <div className="space-y-3 rounded-3xl border border-positivo/30 bg-positivo/5 p-6 text-center">
+            <CheckCircle2 className="mx-auto size-8 text-positivo" />
+            <p className="font-medium">Pagamento completo{troco > 0 ? ` · troco de ${reais(troco)}` : ''}</p>
+            <Aviso>{erro}</Aviso>
+            <Button className="h-14 w-full max-w-sm text-lg" autoFocus disabled={ocupado} onClick={finalizar}>
+              {ocupado ? <Loader2 className="animate-spin" /> : <CheckCircle2 className="size-5" />} Finalizar venda
+            </Button>
+          </div>
+        )}
+      </main>
+
+      {/* crédito de troca: procurar o vale */}
+      {forma === 'credito_loja' && !vale && (
+        <Janela titulo="Crédito de troca" descricao="Código do crédito (8 letras e números) ou telefone da cliente." onFechar={() => setForma(null)}>
+          <form className="flex gap-2" onSubmit={procurarVale}>
+            <Input autoFocus className="h-11" value={buscaVale} onChange={(e) => setBuscaVale(e.target.value)} placeholder="K7MP2QXA ou 11999999999" />
+            <Button className="h-11">
+              <Search /> Procurar
+            </Button>
           </form>
-        </div>
+          {vales?.length === 0 && <Aviso>Nenhum crédito com saldo encontrado.</Aviso>}
+          {vales?.map((v) => (
+            <button key={v.vale_id} disabled={v.vencido} onClick={() => usarVale(v)} className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-left hover:bg-secondary disabled:opacity-50">
+              <div>
+                <p className="font-medium">
+                  {v.cliente} · {v.codigo}
+                </p>
+                <p className={cn('text-xs', v.vencido ? 'text-destructive' : 'text-muted-foreground')}>
+                  {v.vencido ? 'VENCIDO em ' : 'válido até '}
+                  {new Date(v.validade + 'T12:00:00').toLocaleDateString('pt-BR')}
+                </p>
+              </div>
+              <span className="font-semibold tabular-nums">{reais(v.saldo)}</span>
+            </button>
+          ))}
+          <Aviso>{erro}</Aviso>
+        </Janela>
       )}
 
-      {forma && (forma !== 'credito_loja' || vale) && (
-        <div className="centro-baixo">
-          <form className="cartao" onSubmit={registrar}>
-            <h1>{nomeForma(forma)}</h1>
-            {vale && (
-              <p>
-                {vale.cliente} · {vale.codigo} · saldo {reais(vale.saldo)}
-              </p>
-            )}
-            <label>
+      {/* valor da forma escolhida */}
+      {forma && F && (forma !== 'credito_loja' || vale) && (
+        <Janela
+          titulo={
+            <span className="flex items-center gap-2">
+              <F.icone className="size-5 text-primary" /> {F.nome}
+            </span>
+          }
+          descricao={vale ? `${vale.cliente} · ${vale.codigo} · saldo ${reais(vale.saldo)}` : `Falta ${reais(falta)}`}
+          onFechar={() => setForma(null)}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              registrar(valorDigitado)
+            }}
+          >
+            <label className="block space-y-2 text-sm font-medium">
               {forma === 'dinheiro' ? 'Quanto a cliente entregou?' : 'Valor'}
-              <input inputMode="decimal" autoFocus value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} onFocus={(e) => e.target.select()} />
+              <div className="relative">
+                <span className="absolute top-1/2 left-4 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
+                <Input inputMode="decimal" autoFocus className="h-14 pl-12 text-2xl font-semibold" value={valorTexto} onChange={(e) => setValorTexto(e.target.value)} onFocus={(e) => e.target.select()} />
+              </div>
             </label>
-            {forma === 'dinheiro' && lerReais(valorTexto) > falta && (
-              <p className="aviso">Troco: {reais(lerReais(valorTexto) - falta)}</p>
+            {forma === 'dinheiro' && (
+              <div className="flex flex-wrap gap-2">
+                {sugestoesDinheiro(falta).map((v) => (
+                  <button key={v} type="button" onClick={() => setValorTexto(reaisCampo(v))} className="rounded-full border bg-card px-4 py-2 text-sm font-medium tabular-nums hover:bg-secondary">
+                    {v === falta ? 'Exato' : reais(v)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {forma === 'dinheiro' && valorDigitado > falta && (
+              <div className="rounded-xl bg-amber-50 px-4 py-3 text-amber-900">
+                Troco: <strong className="text-lg tabular-nums">{reais(valorDigitado - falta)}</strong>
+              </div>
             )}
             {parcelado && (
-              <label>
-                Parcelas
-                <select value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Parcelas</p>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                   {Array.from({ length: maxParcelas }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {n === 1 ? 'À vista' : `${n}x de ${reais(lerReais(valorTexto) / n || 0)}`}
-                    </option>
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setParcelas(n)}
+                      className={cn('rounded-lg border py-2 text-sm font-medium', parcelas === n ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-secondary')}
+                    >
+                      {n === 1 ? 'À vista' : `${n}x`}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+                {parcelas > 1 && valorDigitado > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    {parcelas}x de {reais(valorDigitado / parcelas)}
+                  </p>
+                )}
+              </div>
             )}
-            <button className="primario" disabled={ocupado}>
-              Confirmar {nomeForma(forma)}
-            </button>
-            <button type="button" className="link" onClick={() => setForma(null)}>
-              Escolher outra forma
-            </button>
+            <Aviso>{erro}</Aviso>
+            <Button className="h-12 w-full text-base" disabled={ocupado}>
+              {ocupado && <Loader2 className="animate-spin" />} Confirmar {F.nome}
+            </Button>
           </form>
-        </div>
+        </Janela>
       )}
-
-      {falta === 0 && pags.length > 0 && (
-        <div className="centro-baixo">
-          <button className="primario finalizar" autoFocus disabled={ocupado} onClick={finalizar}>
-            Finalizar venda
-          </button>
-        </div>
-      )}
-    </main>
+    </div>
   )
 }

@@ -1,9 +1,12 @@
-// Pede a autorização do gerente: escolhe o nome na lista e o gerente digita o PIN.
-// Devolve o autorizacao_id para a operação (abrir/fechar caixa, etc.).
+// Pede a autorização do gerente numa janela: escolhe o nome e o gerente digita o PIN.
+// Devolve o autorizacao_id para a operação (fechar caixa, cancelar, desconto alto...).
 import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { Loader2, ShieldCheck } from 'lucide-react'
 import type { Database } from '../lib/database.types'
 import { mensagemErro } from '../lib/supabase'
+import { cn } from '@/lib/utils'
+import { Aviso, Janela } from '@/paginas/caixa/ui'
 import Teclado from './Teclado'
 
 type Props = {
@@ -17,7 +20,7 @@ type Props = {
 }
 
 export default function PinGerente({ cliente, empresaId, acao, motivo, titulo, onAutorizado, onCancelar }: Props) {
-  const [gerentes, setGerentes] = useState<{ id: string; nome: string }[]>([])
+  const [gerentes, setGerentes] = useState<{ id: string; nome: string }[] | null>(null)
   const [gerente, setGerente] = useState<{ id: string; nome: string } | null>(null)
   const [pin, setPin] = useState('')
   const [erro, setErro] = useState('')
@@ -40,14 +43,14 @@ export default function PinGerente({ cliente, empresaId, acao, motivo, titulo, o
       })
   }, [cliente, empresaId])
 
-  async function confirmar() {
+  async function confirmar(valor: string) {
     if (!gerente) return
     setEnviando(true)
     setErro('')
     try {
       const { data, error } = await cliente.rpc('autorizar_com_pin', {
         p_gerente_id: gerente.id,
-        p_pin: pin,
+        p_pin: valor,
         p_acao: acao,
         p_motivo: motivo,
       })
@@ -68,35 +71,48 @@ export default function PinGerente({ cliente, empresaId, acao, motivo, titulo, o
   }
 
   return (
-    <div className="cartao">
-      <h1>{titulo}</h1>
-      {!gerente ? (
-        <>
-          <p>Qual gerente vai autorizar?</p>
+    <Janela
+      titulo={
+        <span className="flex items-center gap-2">
+          <ShieldCheck className="size-5 text-primary" /> {titulo}
+        </span>
+      }
+      descricao={motivo ? `Motivo: ${motivo}` : undefined}
+      onFechar={onCancelar}
+    >
+      {gerentes && gerentes.length > 1 && (
+        <div className="flex flex-wrap gap-2">
           {gerentes.map((g) => (
-            <button key={g.id} className="opcao" onClick={() => setGerente(g)}>
+            <button
+              key={g.id}
+              onClick={() => {
+                setGerente(g)
+                setPin('')
+                setErro('')
+              }}
+              className={cn(
+                'rounded-full border px-4 py-2 text-sm font-medium transition-colors',
+                gerente?.id === g.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-secondary',
+              )}
+            >
               {g.nome}
             </button>
           ))}
-          {gerentes.length === 0 && !erro && <p>Carregando…</p>}
-        </>
-      ) : (
+        </div>
+      )}
+      {gerentes?.length === 0 && <Aviso tipo="info">Nenhum gerente com PIN nesta loja.</Aviso>}
+      {gerente ? (
         <>
-          <p>
+          <p className="text-center text-sm">
             <strong>{gerente.nome}</strong>, digite seu PIN.
-            {gerentes.length > 1 && (
-              <button className="link" onClick={() => { setGerente(null); setPin(''); setErro('') }}>
-                trocar gerente
-              </button>
-            )}
           </p>
           <Teclado valor={pin} onChange={setPin} onConfirmar={confirmar} tamanho={6} minimo={4} esconder desabilitado={enviando} />
         </>
+      ) : (
+        gerentes && gerentes.length > 1 && <p className="text-center text-sm text-muted-foreground">Qual gerente vai autorizar?</p>
       )}
-      {erro && <p className="erro">{erro}</p>}
-      <button className="link" onClick={onCancelar}>
-        Cancelar
-      </button>
-    </div>
+      {(enviando || !gerentes) && <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />}
+      <Aviso>{erro}</Aviso>
+    </Janela>
   )
 }

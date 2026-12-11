@@ -63,8 +63,9 @@ begin
                        then E'\nok     ' else E'\nFALHOU ' end || 'T01 venda nova tem código sigla + 6 dígitos (' || coalesce(v_cod, 'nulo') || ')';
 
         -- T02 30 vendas, 30 códigos diferentes
+        perform public.cancelar_venda(v1, 'teste');          -- 5d: uma venda aberta por vez
         for n in 1..29 loop
-            perform public.abrir_venda(ses);
+            perform public.cancelar_venda(public.abrir_venda(ses), 'teste');
         end loop;
         select count(distinct codigo) into n from public.venda where empresa_id = emp_a;
         r := r || case when n = 30 then E'\nok     ' else E'\nFALHOU ' end || 'T02 30 vendas com 30 códigos diferentes (' || n || ')';
