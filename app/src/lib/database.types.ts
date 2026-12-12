@@ -1601,6 +1601,65 @@ export type Database = {
           },
         ]
       }
+      produto_foto: {
+        Row: {
+          ativo: boolean
+          caminho: string
+          cor_id: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          empresa_id: string
+          id: string
+          produto_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          caminho: string
+          cor_id: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          empresa_id: string
+          id?: string
+          produto_id: string
+        }
+        Update: {
+          ativo?: boolean
+          caminho?: string
+          cor_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          empresa_id?: string
+          id?: string
+          produto_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produto_foto_empresa_id_cor_id_fkey"
+            columns: ["empresa_id", "cor_id"]
+            isOneToOne: false
+            referencedRelation: "cor"
+            referencedColumns: ["empresa_id", "id"]
+          },
+          {
+            foreignKeyName: "produto_foto_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produto_foto_empresa_id_produto_id_fkey"
+            columns: ["empresa_id", "produto_id"]
+            isOneToOne: false
+            referencedRelation: "produto"
+            referencedColumns: ["empresa_id", "id"]
+          },
+        ]
+      }
       sku: {
         Row: {
           ativo: boolean
@@ -2912,6 +2971,10 @@ export type Database = {
         Returns: string
       }
       custo_vigente: { Args: { p_produto_id: string }; Returns: number }
+      definir_foto_produto: {
+        Args: { p_caminho: string; p_cor_id: string; p_produto_id: string }
+        Returns: string
+      }
       definir_grade: {
         Args: { p_categoria_id: string; p_tamanho_ids: string[] }
         Returns: undefined
@@ -3001,6 +3064,7 @@ export type Database = {
         Args: { p_gerente_id: string; p_pin: string }
         Returns: Json
       }
+      pode_gravar_foto: { Args: { p_caminho: string }; Returns: boolean }
       precos_com_custo: {
         Args: { p_empresa_id: string; p_somente_vigentes?: boolean }
         Returns: {
@@ -3093,6 +3157,10 @@ export type Database = {
           p_valor: number
         }
         Returns: string
+      }
+      remover_foto_produto: {
+        Args: { p_cor_id: string; p_produto_id: string }
+        Returns: undefined
       }
       renomear_aparelho: {
         Args: { p_aparelho_id: string; p_nome: string }

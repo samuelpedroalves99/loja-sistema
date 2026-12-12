@@ -50,6 +50,8 @@ export function mensagemErro(erro: unknown): string {
     'User already registered': 'Já existe um login com este e-mail.',
     'Password should be at least 6 characters.': 'A senha precisa ter pelo menos 6 caracteres.',
     'Failed to fetch': 'Sem conexão com o servidor. Confira a internet.',
+    'The object exceeded the maximum allowed size': 'A foto ficou grande demais. Tente outra foto.',
+    'invalid_mime_type': 'Formato de imagem não aceito. Use foto JPG, PNG ou WebP.',
   }
   if (traducoes[msg]) return traducoes[msg]
 
@@ -81,8 +83,9 @@ const REGRAS: Record<string, string> = {
   usuario_empresa_codigo_key: 'Esse código de vendedor já está em uso.',
   caixa_sessao_aberta_uk: 'Este caixa já está aberto.',
   balanco_aberto_uk: 'Já existe um balanço aberto neste local.',
-  terminal_caixa_ativo_idx: 'Este caixa já tem um aparelho ligado.',
   terminal_aparelho_ativo_idx: 'Este aparelho já é outro caixa.',
+  venda_uma_aberta_por_terminal_uk: 'Já existe uma venda em andamento neste aparelho.',
+  produto_foto_ativa_uk: 'Esta cor já ganhou outra foto agora há pouco. Recarregue a tela.',
   empresa_sigla_key: 'Essa sigla já é usada por outra loja.',
 }
 

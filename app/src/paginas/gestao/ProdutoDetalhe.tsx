@@ -1,7 +1,8 @@
 // Gestão › um produto. Preço e custo (novo preço vale a partir de agora),
 // grade cor × tamanho com saldo, código e EAN, novas combinações, descrição e fora de linha.
+// 6d: foto de cada cor (câmera ou galeria do celular; reduzida antes de enviar).
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, Ban, CircleDollarSign, Grid3x3, Loader2, Pencil, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Ban, CircleDollarSign, Grid3x3, ImageOff, ImagePlus, Images, Loader2, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { precosVigentes, type Categoria, type Cor, type Tamanho } from '@/lib/catalogo'
 import { lerReais, reais, reaisCampo } from '@/lib/formato'
+import { chaveFoto, enviarFoto, fotosDosProdutos, tirarFoto } from '@/lib/fotos'
 import { mensagemErro, supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import { Chip, Mensagem, useConfirmar } from './comum'
@@ -31,16 +33,20 @@ export default function ProdutoDetalhe({ produtoId, empresaId, tamanhos, cores, 
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [fotos, setFotos] = useState<Map<string, string>>(new Map())
+  const [enviandoCor, setEnviandoCor] = useState<string | null>(null)
   const { confirmar, dialogo } = useConfirmar()
 
   const carregar = useCallback(async () => {
-    const [p, s, pr] = await Promise.all([
+    const [p, s, pr, f] = await Promise.all([
       supabase.from('produto').select('id, referencia, descricao, categoria_id, ativo').eq('id', produtoId).single(),
       supabase.from('sku').select('id, codigo_sku, ean, cor_id, tamanho_id, ativo').eq('produto_id', produtoId).order('codigo_sku'),
       precosVigentes(empresaId),
+      fotosDosProdutos(supabase, [produtoId]),
     ])
     if (p.error) throw p.error
     if (s.error) throw s.error
+    setFotos(f)
     setProd(p.data as Prod)
     setDescricao(p.data.descricao)
     const lista = (s.data ?? []) as Sku[]
@@ -101,6 +107,23 @@ export default function ProdutoDetalhe({ produtoId, empresaId, tamanhos, cores, 
       const { error } = await supabase.rpc('definir_preco', { p_produto_id: produtoId, p_preco_venda: pv, p_custo: pc })
       if (error) throw error
     }, 'Preço atualizado. Vale a partir de agora.')
+  }
+
+  async function escolherFoto(corId: string, arquivo: File | undefined) {
+    if (!arquivo) return
+    setEnviandoCor(corId)
+    await executar(() => enviarFoto(supabase, empresaId, produtoId, corId, arquivo), `Foto da cor ${nomeCor(corId)} salva.`)
+    setEnviandoCor(null)
+  }
+
+  function removerFoto(corId: string) {
+    confirmar(
+      `Tirar a foto da cor ${nomeCor(corId)}?`,
+      <p>O produto fica sem foto nesta cor até você enviar outra.</p>,
+      'Tirar foto',
+      () => executar(() => tirarFoto(supabase, produtoId, corId), 'Foto retirada.'),
+      true,
+    )
   }
 
   function alternarLinha() {
@@ -216,6 +239,60 @@ export default function ProdutoDetalhe({ produtoId, empresaId, tamanhos, cores, 
           </Card>
         </div>
 
+        <div className="min-w-0 space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Images className="size-4 text-muted-foreground" /> Fotos por cor
+            </CardTitle>
+            <CardDescription>Aparecem na consulta de estoque do caixa. No celular dá para tirar a foto na hora.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {coresUsadas.map((c) => {
+                const url = fotos.get(chaveFoto(produtoId, c))
+                const enviando = enviandoCor === c
+                return (
+                  <div key={c} className="overflow-hidden rounded-xl border bg-card">
+                    <label className={cn('group relative grid aspect-square cursor-pointer place-items-center bg-muted/40', (ocupado || enviando) && 'pointer-events-none')}>
+                      {url ? (
+                        <img src={url} alt={`${prod.descricao} ${nomeCor(c)}`} className="size-full object-cover" loading="lazy" />
+                      ) : (
+                        <span className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
+                          <ImagePlus className="size-7" /> Enviar foto
+                        </span>
+                      )}
+                      {enviando && (
+                        <span className="absolute inset-0 grid place-items-center bg-background/70">
+                          <Loader2 className="size-6 animate-spin text-primary" />
+                        </span>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        disabled={ocupado}
+                        onChange={(e) => {
+                          void escolherFoto(c, e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    <div className="flex items-center gap-1 px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{nomeCor(c)}</span>
+                      {url && (
+                        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" aria-label={`Tirar foto da cor ${nomeCor(c)}`} disabled={ocupado} onClick={() => removerFoto(c)}>
+                          <ImageOff className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -320,6 +397,7 @@ export default function ProdutoDetalhe({ produtoId, empresaId, tamanhos, cores, 
             </div>
           </CardContent>
         </Card>
+        </div>
       </div>
     </div>
     </TooltipProvider>

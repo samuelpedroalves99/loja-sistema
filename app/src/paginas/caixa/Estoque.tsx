@@ -1,37 +1,43 @@
 // Consulta de estoque no caixa.
-// Ao abrir, carrega o catálogo ativo + o saldo desta loja e mostra os produtos com peças.
-// A busca filtra enquanto digita (nome, referência, categoria, cor; código da peça ou EAN bipado
-// mostra só aquele produto, com a peça destacada). Botões de categoria e "Só com peças".
-// 6c: celular — busca presa no alto, cartões que não estouram na tela pequena,
-// ler o código da etiqueta pela câmera.
+// Ao abrir, carrega o catálogo ativo + o saldo desta loja e mostra o que tem peças.
+// A busca filtra enquanto digita (nome, referência, categoria, cor; código da peça ou EAN
+// bipado mostra só aquela cor, com a peça destacada). Botões de categoria e "Só com peças".
+// 6c: celular — busca presa no alto, cartões que não estouram, ler o código pela câmera.
+// 6d: um cartão por PRODUTO × COR (com a foto da cor), tamanhos embaixo e o EAN de cada
+//     tamanho com botão de copiar (peça sem etiqueta: copia o EAN e cola na venda).
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Camera, Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { Camera, Check, Copy, ImageOff, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import LeitorCamera from '@/componentes/LeitorCamera'
 import { bipOk } from '@/lib/bip'
 import { useCaixa } from '@/lib/caixa'
 import { reais } from '@/lib/formato'
+import { chaveFoto, fotosDosProdutos } from '@/lib/fotos'
 import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
 import { Aviso, Topo } from './ui'
 
 type Peca = { sku_id: string; codigo: string; ean: string; tamanho: string; ordem: number; saldo: number }
-type Produto = {
-  id: string
+// Um cartão = um produto numa cor.
+type Linha = {
+  chave: string
+  produto_id: string
   referencia: string
   descricao: string
   categoria_id: string
   categoria: string
+  cor: string
+  foto: string | null
   preco: number | null
   saldoLoja: number
   outrosLocais: number
-  cores: { cor: string; pecas: Peca[] }[]
+  pecas: Peca[]
   texto: string // tudo o que a busca procura, sem acento e em minúsculas
 }
 
 const PAGINA = 1000 // o Supabase devolve no máximo 1000 linhas por vez
-const MOSTRAR = 40 // produtos desenhados por vez (o resto com "Mostrar mais")
+const MOSTRAR = 40 // cartões desenhados por vez (o resto com "Mostrar mais")
 
 const normalizar = (s: string) =>
   s
@@ -51,10 +57,29 @@ async function tudo<T>(consulta: (de: number, ate: number) => PromiseLike<{ data
   }
 }
 
+// Copia texto (EAN). No https usa a área de transferência do navegador; senão o jeito antigo.
+async function copiarTexto(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto)
+    return true
+  } catch {
+    const campo = document.createElement('textarea')
+    campo.value = texto
+    campo.setAttribute('readonly', '')
+    campo.style.position = 'fixed'
+    campo.style.opacity = '0'
+    document.body.appendChild(campo)
+    campo.select()
+    const ok = document.execCommand('copy')
+    campo.remove()
+    return ok
+  }
+}
+
 export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
   const { terminal } = useCaixa()
   const localId = terminal?.local_id
-  const [produtos, setProdutos] = useState<Produto[] | null>(null)
+  const [linhas, setLinhas] = useState<Linha[] | null>(null)
   const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([])
   const [busca, setBusca] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -63,6 +88,7 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [camera, setCamera] = useState(false)
+  const [copiado, setCopiado] = useState<string | null>(null)
   const [toque] = useState(() => window.matchMedia('(pointer: coarse)').matches)
 
   const carregar = useCallback(async () => {
@@ -70,7 +96,7 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
     setOcupado(true)
     try {
       const db = supabaseCaixa
-      const [cats, prods, skus, cores, tams, precos, saldos] = await Promise.all([
+      const [cats, prods, skus, cores, tams, precos, saldos, fotos] = await Promise.all([
         tudo((a, b) => db.from('categoria').select('id, nome').eq('ativo', true).order('codigo').range(a, b)),
         tudo((a, b) => db.from('produto').select('id, referencia, descricao, categoria_id').eq('ativo', true).order('id').range(a, b)),
         tudo((a, b) => db.from('sku').select('id, produto_id, cor_id, tamanho_id, codigo_sku, ean').eq('ativo', true).order('id').range(a, b)),
@@ -78,12 +104,14 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
         tudo((a, b) => db.from('tamanho').select('id, nome, ordem').order('id').range(a, b)),
         tudo((a, b) => db.from('preco_vigente').select('produto_id, preco_venda').order('produto_id').range(a, b)),
         tudo((a, b) => db.from('estoque_consulta').select('sku_id, local_id, saldo').neq('saldo', 0).order('sku_id').range(a, b)),
+        fotosDosProdutos(db),
       ])
 
       const nomeCat = new Map(cats.map((c) => [c.id, c.nome]))
       const nomeCor = new Map(cores.map((c) => [c.id, c.nome]))
       const tam = new Map(tams.map((t) => [t.id, t]))
       const preco = new Map(precos.map((p) => [p.produto_id, Number(p.preco_venda)]))
+      const prod = new Map(prods.map((p) => [p.id, p]))
       const saldoLoja = new Map<string, number>()
       const saldoFora = new Map<string, number>()
       for (const s of saldos) {
@@ -91,42 +119,44 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
         alvo.set(s.sku_id!, (alvo.get(s.sku_id!) ?? 0) + Number(s.saldo))
       }
 
-      const porId = new Map<string, Produto>()
-      for (const p of prods) {
-        porId.set(p.id, {
-          id: p.id,
-          referencia: p.referencia,
-          descricao: p.descricao,
-          categoria_id: p.categoria_id,
-          categoria: nomeCat.get(p.categoria_id) ?? '',
-          preco: preco.get(p.id) ?? null,
-          saldoLoja: 0,
-          outrosLocais: 0,
-          cores: [],
-          texto: '',
-        })
-      }
+      const porChave = new Map<string, Linha>()
       for (const k of skus) {
-        const p = porId.get(k.produto_id)
+        const p = prod.get(k.produto_id)
         if (!p) continue
-        const cor = nomeCor.get(k.cor_id) ?? ''
+        const chave = chaveFoto(k.produto_id, k.cor_id)
+        let l = porChave.get(chave)
+        if (!l) {
+          l = {
+            chave,
+            produto_id: p.id,
+            referencia: p.referencia,
+            descricao: p.descricao,
+            categoria_id: p.categoria_id,
+            categoria: nomeCat.get(p.categoria_id) ?? '',
+            cor: nomeCor.get(k.cor_id) ?? '',
+            foto: fotos.get(chave) ?? null,
+            preco: preco.get(p.id) ?? null,
+            saldoLoja: 0,
+            outrosLocais: 0,
+            pecas: [],
+            texto: '',
+          }
+          porChave.set(chave, l)
+        }
         const t = tam.get(k.tamanho_id)
         const saldo = saldoLoja.get(k.id) ?? 0
-        p.saldoLoja += Math.max(saldo, 0)
-        p.outrosLocais += Math.max(saldoFora.get(k.id) ?? 0, 0)
-        let c = p.cores.find((x) => x.cor === cor)
-        if (!c) p.cores.push((c = { cor, pecas: [] }))
-        c.pecas.push({ sku_id: k.id, codigo: k.codigo_sku, ean: k.ean, tamanho: t?.nome ?? '', ordem: t?.ordem ?? 0, saldo })
+        l.saldoLoja += Math.max(saldo, 0)
+        l.outrosLocais += Math.max(saldoFora.get(k.id) ?? 0, 0)
+        l.pecas.push({ sku_id: k.id, codigo: k.codigo_sku, ean: k.ean, tamanho: t?.nome ?? '', ordem: t?.ordem ?? 0, saldo })
       }
-      const lista = [...porId.values()].filter((p) => p.cores.length > 0)
-      for (const p of lista) {
-        p.cores.sort((a, b) => a.cor.localeCompare(b.cor))
-        for (const c of p.cores) c.pecas.sort((a, b) => a.ordem - b.ordem)
-        p.texto = normalizar([p.descricao, p.referencia, p.categoria, ...p.cores.map((c) => c.cor)].join(' '))
+      const lista = [...porChave.values()]
+      for (const l of lista) {
+        l.pecas.sort((a, b) => a.ordem - b.ordem)
+        l.texto = normalizar([l.descricao, l.referencia, l.categoria, l.cor].join(' '))
       }
-      lista.sort((a, b) => a.descricao.localeCompare(b.descricao))
-      setProdutos(lista)
-      setCategorias(cats.filter((c) => lista.some((p) => p.categoria_id === c.id)))
+      lista.sort((a, b) => a.descricao.localeCompare(b.descricao) || a.cor.localeCompare(b.cor))
+      setLinhas(lista)
+      setCategorias(cats.filter((c) => lista.some((l) => l.categoria_id === c.id)))
     } catch (err) {
       setErro(mensagemErro(err))
     } finally {
@@ -138,30 +168,27 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
     void carregar()
   }, [carregar])
 
-  // Código bipado/digitado inteiro (peça ou EAN): mostra só aquele produto, com a peça destacada.
+  // Código bipado/digitado inteiro (peça ou EAN): mostra só aquela cor, com a peça destacada.
   const codigo = busca.trim().toUpperCase()
   const pecaExata = useMemo(() => {
-    if (!produtos || codigo.length < 6) return null
-    for (const p of produtos)
-      for (const c of p.cores)
-        for (const k of c.pecas) if (k.codigo.toUpperCase() === codigo || k.ean === codigo) return { produto: p, sku_id: k.sku_id }
+    if (!linhas || codigo.length < 6) return null
+    for (const l of linhas) for (const k of l.pecas) if (k.codigo.toUpperCase() === codigo || k.ean === codigo) return { linha: l, sku_id: k.sku_id }
     return null
-  }, [produtos, codigo])
+  }, [linhas, codigo])
 
-  const comPecas = useMemo(() => (produtos ?? []).filter((p) => !soComPecas || p.saldoLoja > 0), [produtos, soComPecas])
+  const termos = useMemo(() => normalizar(busca).split(/\s+/).filter(Boolean), [busca])
+  const comPecas = useMemo(() => (linhas ?? []).filter((l) => !soComPecas || l.saldoLoja > 0), [linhas, soComPecas])
 
   const filtrados = useMemo(() => {
-    if (pecaExata) return [pecaExata.produto]
-    const termos = normalizar(busca).split(/\s+/).filter(Boolean)
-    return comPecas.filter((p) => (!categoria || p.categoria_id === categoria) && termos.every((t) => p.texto.includes(t)))
-  }, [pecaExata, comPecas, categoria, busca])
+    if (pecaExata) return [pecaExata.linha]
+    return comPecas.filter((l) => (!categoria || l.categoria_id === categoria) && termos.every((t) => l.texto.includes(t)))
+  }, [pecaExata, comPecas, categoria, termos])
 
   const contagemCat = useMemo(() => {
-    const termos = normalizar(busca).split(/\s+/).filter(Boolean)
     const m = new Map<string, number>()
-    for (const p of comPecas) if (termos.every((t) => p.texto.includes(t))) m.set(p.categoria_id, (m.get(p.categoria_id) ?? 0) + 1)
+    for (const l of comPecas) if (termos.every((t) => l.texto.includes(t))) m.set(l.categoria_id, (m.get(l.categoria_id) ?? 0) + 1)
     return m
-  }, [comPecas, busca])
+  }, [comPecas, termos])
 
   // Filtro mudou: volta a mostrar só os primeiros.
   const [filtroAnterior, setFiltroAnterior] = useState('')
@@ -171,7 +198,14 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
     setMostrar(MOSTRAR)
   }
 
-  const pecasNaTela = filtrados.reduce((s, p) => s + p.saldoLoja, 0)
+  async function copiarEan(ean: string) {
+    if (await copiarTexto(ean)) {
+      setCopiado(ean)
+      window.setTimeout(() => setCopiado((c) => (c === ean ? null : c)), 2500)
+    }
+  }
+
+  const pecasNaTela = filtrados.reduce((s, l) => s + l.saldoLoja, 0)
 
   return (
     <div className="min-h-dvh bg-background">
@@ -231,9 +265,9 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
 
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span>
-              {produtos == null
+              {linhas == null
                 ? 'Carregando…'
-                : `${filtrados.length} ${filtrados.length === 1 ? 'produto' : 'produtos'} · ${pecasNaTela} ${pecasNaTela === 1 ? 'peça' : 'peças'}`}
+                : `${filtrados.length} ${filtrados.length === 1 ? 'produto/cor' : 'produtos/cores'} · ${pecasNaTela} ${pecasNaTela === 1 ? 'peça' : 'peças'}`}
             </span>
             <label className="flex cursor-pointer items-center gap-2 select-none">
               <input type="checkbox" className="size-4 accent-primary" checked={soComPecas} onChange={(e) => setSoComPecas(e.target.checked)} />
@@ -243,75 +277,85 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-4xl space-y-3 p-3 sm:p-6">
-        <Aviso>{erro}</Aviso>
-        {produtos != null && filtrados.length === 0 && (
-          <Aviso tipo="info">{soComPecas ? 'Nada com peças nesta loja. Desmarque "Só com peças" para ver os zerados.' : 'Nada encontrado.'}</Aviso>
-        )}
+      <main className="mx-auto grid w-full max-w-4xl gap-3 p-3 sm:p-6 md:grid-cols-2">
+        <div className="md:col-span-2">
+          <Aviso>{erro}</Aviso>
+          {linhas != null && filtrados.length === 0 && (
+            <Aviso tipo="info">{soComPecas ? 'Nada com peças nesta loja. Desmarque "Só com peças" para ver os zerados.' : 'Nada encontrado.'}</Aviso>
+          )}
+        </div>
 
-        {filtrados.slice(0, mostrar).map((p) => {
-          const cores = p.cores.filter((c) => !soComPecas || pecaExata || c.pecas.some((k) => k.saldo > 0))
-          return (
-            <article key={p.id} className="overflow-hidden rounded-2xl border bg-card">
-              <header className="flex items-start gap-3 p-4 pb-3">
-                <div className="min-w-0 flex-1">
-                  <h3 className="leading-snug font-semibold break-words">{p.descricao}</h3>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {p.categoria} · Ref. {p.referencia}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className={cn('text-lg leading-tight font-semibold tabular-nums sm:text-xl', p.preco == null && 'text-sm text-destructive')}>
-                    {p.preco != null ? reais(p.preco) : 'sem preço'}
-                  </p>
-                  <p className={cn('text-xs font-medium tabular-nums', p.saldoLoja > 0 ? 'text-positivo' : 'text-muted-foreground')}>
-                    {p.saldoLoja} {p.saldoLoja === 1 ? 'peça' : 'peças'}
-                  </p>
-                </div>
-              </header>
-
-              {cores.length > 0 && (
-                <div className="divide-y border-t">
-                  {cores.map((c) => (
-                    <div key={c.cor} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center">
-                      <span className="truncate text-sm font-medium sm:w-28 sm:shrink-0">{c.cor}</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {c.pecas.map((k) => (
-                          <span
-                            key={k.sku_id}
-                            title={k.codigo}
-                            className={cn(
-                              'inline-flex h-8 min-w-14 items-center justify-between gap-2 rounded-lg border px-2.5 text-sm',
-                              k.saldo > 0 ? 'bg-card' : 'border-dashed bg-muted/50 text-muted-foreground',
-                              pecaExata?.sku_id === k.sku_id && 'border-primary ring-2 ring-primary/30',
-                            )}
-                          >
-                            <span className="font-medium">{k.tamanho}</span>
-                            <b className={cn('tabular-nums', k.saldo > 0 ? 'text-positivo' : k.saldo < 0 && 'text-destructive')}>{k.saldo}</b>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {(p.saldoLoja === 0 || p.outrosLocais > 0) && (
-                <p className="border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-                  {p.saldoLoja === 0 && 'Sem peças nesta loja.'}
-                  {p.saldoLoja === 0 && p.outrosLocais > 0 && ' '}
-                  {p.outrosLocais > 0 && `+ ${p.outrosLocais} em outros locais`}
+        {filtrados.slice(0, mostrar).map((l) => (
+          <article key={l.chave} className="flex flex-col overflow-hidden rounded-2xl border bg-card">
+            <header className="flex gap-3 p-3">
+              <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted/60 sm:size-24">
+                {l.foto ? (
+                  <img src={l.foto} alt={`${l.descricao} ${l.cor}`} className="size-full object-cover" loading="lazy" />
+                ) : (
+                  <ImageOff className="size-6 text-muted-foreground/50" aria-label="Sem foto" />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <h3 className="leading-snug font-semibold break-words">{l.descricao}</h3>
+                <p className="text-sm font-medium text-primary">{l.cor}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {l.categoria} · Ref. {l.referencia}
                 </p>
-              )}
-            </article>
-          )
-        })}
+                <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+                  <p className={cn('text-lg leading-tight font-semibold tabular-nums', l.preco == null && 'text-sm text-destructive')}>
+                    {l.preco != null ? reais(l.preco) : 'sem preço'}
+                  </p>
+                  <p className={cn('text-xs font-medium tabular-nums', l.saldoLoja > 0 ? 'text-positivo' : 'text-muted-foreground')}>
+                    {l.saldoLoja} {l.saldoLoja === 1 ? 'peça' : 'peças'}
+                  </p>
+                </div>
+              </div>
+            </header>
+
+            {/* tamanhos: saldo + EAN com copiar */}
+            <div className="grid grid-cols-3 gap-1.5 border-t bg-muted/20 p-2 sm:grid-cols-4 md:grid-cols-3">
+              {l.pecas.map((k) => (
+                <div
+                  key={k.sku_id}
+                  className={cn(
+                    'flex min-w-0 flex-col rounded-lg border bg-card px-2 pt-1.5 pb-1',
+                    k.saldo <= 0 && 'border-dashed bg-muted/40',
+                    pecaExata?.sku_id === k.sku_id && 'border-primary ring-2 ring-primary/30',
+                  )}
+                >
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-sm font-semibold">{k.tamanho}</span>
+                    <span className={cn('text-sm font-bold tabular-nums', k.saldo > 0 ? 'text-positivo' : k.saldo < 0 ? 'text-destructive' : 'text-muted-foreground')}>{k.saldo}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copiarEan(k.ean)}
+                    title={`Copiar EAN ${k.ean}`}
+                    aria-label={`Copiar EAN ${k.ean} (${l.descricao} ${l.cor} ${k.tamanho})`}
+                    className="-mx-1 mt-0.5 flex items-center gap-1 rounded px-1 py-0.5 text-left text-muted-foreground hover:bg-secondary hover:text-foreground active:bg-secondary"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-[0.68rem] tracking-tight tabular-nums">{k.ean}</span>
+                    {copiado === k.ean ? <Check className="size-3.5 shrink-0 text-positivo" /> : <Copy className="size-3.5 shrink-0" />}
+                  </button>
+                </div>
+              ))}
+            </div>
+            {l.outrosLocais > 0 && <p className="border-t px-3 py-1.5 text-xs text-muted-foreground">+ {l.outrosLocais} em outros locais</p>}
+          </article>
+        ))}
 
         {filtrados.length > mostrar && (
-          <Button variant="outline" className="h-12 w-full" onClick={() => setMostrar((m) => m + MOSTRAR)}>
+          <Button variant="outline" className="h-12 w-full md:col-span-2" onClick={() => setMostrar((m) => m + MOSTRAR)}>
             Mostrar mais ({filtrados.length - mostrar})
           </Button>
         )}
       </main>
+
+      {copiado && (
+        <div role="status" className="fixed inset-x-0 bottom-[max(env(safe-area-inset-bottom),1rem)] z-30 mx-auto w-fit max-w-[90vw] rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg">
+          EAN {copiado} copiado. Cole na venda.
+        </div>
+      )}
 
       {camera && (
         <LeitorCamera
