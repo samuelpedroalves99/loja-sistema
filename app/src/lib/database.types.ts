@@ -2909,7 +2909,7 @@ export type Database = {
         Returns: undefined
       }
       cancelar_item: {
-        Args: { p_autorizacao_id: string; p_item_id: string }
+        Args: { p_autorizacao_id?: string; p_item_id: string }
         Returns: undefined
       }
       cancelar_pagamento: {

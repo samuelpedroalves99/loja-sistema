@@ -9,7 +9,10 @@ import { cn } from '@/lib/utils'
 export function Janela({ titulo, descricao, children, onFechar, largura = 'sm:max-w-md' }: { titulo: ReactNode; descricao?: ReactNode; children: ReactNode; onFechar: () => void; largura?: string }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className={cn('gap-5 rounded-2xl p-6', largura)} onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent
+        className={cn('max-h-[calc(100dvh-1.5rem)] max-w-[calc(100%-1.5rem)] gap-5 overflow-y-auto rounded-2xl p-5 sm:p-6 [&>*]:min-w-0', largura)}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="text-xl">{titulo}</DialogTitle>
           {descricao ? <DialogDescription>{descricao}</DialogDescription> : <DialogDescription className="sr-only">Janela do caixa</DialogDescription>}

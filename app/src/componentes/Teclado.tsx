@@ -40,13 +40,14 @@ export default function Teclado({ valor, onChange, onConfirmar, tamanho = 4, min
   })
 
   return (
-    <div className="space-y-5">
-      <div className="flex justify-center gap-2.5" aria-live="polite">
+    <div className="min-w-0 space-y-5">
+      {/* quadradinhos encolhem em tela estreita (6 dígitos no celular) */}
+      <div className="mx-auto flex max-w-80 justify-center gap-1.5 sm:gap-2.5" aria-live="polite">
         {Array.from({ length: tamanho }, (_, i) => valor[i]).map((c, i) => (
           <div
             key={i}
             className={cn(
-              'grid size-12 place-items-center rounded-xl border-2 bg-card text-2xl font-semibold transition-colors',
+              'grid aspect-square max-w-12 min-w-0 flex-1 place-items-center rounded-xl border-2 bg-card text-2xl font-semibold transition-colors',
               c ? 'border-primary' : 'border-border',
               i === valor.length && !desabilitado && 'border-ring',
             )}

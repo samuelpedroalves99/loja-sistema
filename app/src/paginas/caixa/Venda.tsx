@@ -262,16 +262,12 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   }
 
   // ---- cancelar ---------------------------------------------------------------
+  // Tirar peça do cupom aberto: direto, sem motivo e sem PIN (decisão de 2026-12-12: bipe errado
+  // se corrige na hora). A linha fica riscada no cupom e o banco guarda quem tirou e quando.
   function cancelarItem(item: Item) {
-    setPainel({
-      tipo: 'motivo',
-      titulo: `Cancelar o item ${item.sequencia}?`,
-      sugestoes: ['Cliente desistiu da peça', 'Bipado errado', 'Bipado duas vezes'],
-      depois: (motivo) =>
-        pedirPin('cancelar_item', `Cancelar item ${item.sequencia}`, motivo, async (aut) => {
-          const { error } = await supabaseCaixa.rpc('cancelar_item', { p_item_id: item.id, p_autorizacao_id: aut })
-          if (error) throw error
-        }),
+    void executar(async () => {
+      const { error } = await supabaseCaixa.rpc('cancelar_item', { p_item_id: item.id })
+      if (error) throw error
     })
   }
 
@@ -483,8 +479,8 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
                         <Button variant="ghost" size="sm" title="Desconto no item" disabled={ocupado} onClick={() => setPainel({ tipo: 'desconto-item', item: i })}>
                           <BadgePercent /> <span className="sm:hidden">Desconto</span>
                         </Button>
-                        <Button variant="ghost" size="sm" title="Cancelar item" className="text-destructive hover:text-destructive" disabled={ocupado} onClick={() => cancelarItem(i)}>
-                          <Trash2 /> <span className="sm:hidden">Cancelar</span>
+                        <Button variant="ghost" size="sm" title="Tirar esta peça" className="text-destructive hover:text-destructive" disabled={ocupado} onClick={() => cancelarItem(i)}>
+                          <Trash2 /> <span className="sm:hidden">Tirar</span>
                         </Button>
                       </div>
                     )}

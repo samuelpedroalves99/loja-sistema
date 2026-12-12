@@ -109,7 +109,7 @@ Todas com `id`, `empresa_id`, auditoria.
 ### Autorização do gerente (PIN)
 - Cada gerente tem um PIN numérico de autorização, guardado **só como hash** (pgcrypto/bcrypt), nunca em texto.
 - **No computador do caixa é sempre PIN.** Gerente logado por e-mail (fora do caixa) age sem PIN: `autorizar_como_gerente(empresa, acao, motivo)` gera a autorização em nome dele (motivo obrigatório) e a tela passa o `autorizacao_id` à operação.
-- Exigem autorização de gerente: **fechamento de caixa, sangria, suprimento, devolução, troca, cancelamento de item do cupom, cancelamento de cupom inteiro, desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
+- Exigem autorização de gerente: **fechamento de caixa, sangria, suprimento, devolução, troca, cancelamento de cupom inteiro (com peças), desconto acima do limite do vendedor, venda sem saldo, reabertura de caixa.**
 - Toda autorização grava: quem pediu, qual gerente autorizou, quando, o quê (ação + documento) e o **motivo (texto obrigatório)**.
 - Fluxo: o operador escolhe o **nome do gerente** numa lista e o gerente digita o PIN (PIN não precisa ser único).
 - **5 erros seguidos** bloqueiam o PIN daquele gerente por **15 minutos** (parâmetros da empresa: 3–10 erros, 5–120 min).
@@ -166,6 +166,7 @@ Todas com `id`, `empresa_id`, auditoria.
 - Item: código pode ser EAN, código SKU ou código de fábrica. Cada inclusão = nova linha. Preço e custo gravados na inclusão.
 - Estoque baixa **só ao finalizar**, do local do caixa, com `travar_estoque`. Sem saldo: PIN por linha (na inclusão) — se o saldo acabar enquanto a venda está aberta, a finalização para com hint `sem_saldo`.
 - Desconto: o maior % já aprovado na venda (limite de quem aplicou ou PIN) fica em `desconto_autorizado_pct`; só pede PIN de novo se o % subir.
+- **Tirar peça do cupom aberto: sem PIN e sem motivo** (decidido em 2026-12-12; migration `20261212223959_cancelar_item_sem_pin.sql`): a linha fica riscada com quem tirou e quando.
 - Cancelar cupom aberto: sem itens ativos → sem PIN; com itens → PIN.
 - **Cancelar venda finalizada: a qualquer tempo, pelo número, com PIN + motivo + um caixa aberto que devolve.** Estoque volta (estorno); dinheiro líquido (dinheiro − troco) sai da gaveta do caixa que devolve (`caixa_movimento` tipo `estorno_venda`). Cartão/Pix/link: devolução fora do sistema, só registro.
 - Hints de erro para a tela: `confirmar_quantidade`, `sem_saldo`, `desconto_acima_limite`, `pin_obrigatorio`, `venda_em_andamento`, `fora_do_prazo`, `cliente_obrigatorio`.

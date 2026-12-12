@@ -149,19 +149,19 @@ begin
             r := r || E'\nok     T09 vendedor não lê custo do item';
         end;
 
-        begin
-            perform public.cancelar_item(it4, null);
-            r := r || E'\nFALHOU T10 cancelar item sem PIN deveria falhar';
-        exception when others then
-            get stacked diagnostics v_hint = pg_exception_hint;
-            r := r || case when v_hint = 'pin_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T10 cancelar item pede PIN';
-        end;
-
-        res := public.autorizar_com_pin(ue_g1, '123456', 'cancelar_item', 'Cliente desistiu');
-        perform public.cancelar_item(it4, (res->>'autorizacao_id')::uuid);
+        -- Regra de 2026-12-12: tirar peça do cupom aberto não pede PIN.
+        perform public.cancelar_item(it4);
         r := r || case when (select valor_bruto from public.venda where id = v1) = 400
                          and (select status from public.venda_item where id = it4) = 'cancelado'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T11 item cancelado com PIN fica no cupom como cancelado (bruto 400)';
+                         and (select cancelado_por is not null and cancelado_em is not null from public.venda_item where id = it4)
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T10 item cancelado sem PIN fica no cupom como cancelado, com quem e quando (bruto 400)';
+
+        begin
+            perform public.cancelar_item(it4);
+            r := r || E'\nFALHOU T11 cancelar de novo deveria falhar';
+        exception when others then
+            r := r || E'\nok     T11 item já cancelado não cancela de novo';
+        end;
 
         -- ---------------------------------------------------------------------
         -- Descontos (limite do vendedor = 10%)

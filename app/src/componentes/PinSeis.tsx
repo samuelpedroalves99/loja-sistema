@@ -24,13 +24,13 @@ export default function PinSeis({ valor, onChange, onCompleto, desabilitado }: {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex justify-center gap-2.5">
+    <div className="min-w-0 space-y-5">
+      <div className="mx-auto flex max-w-80 justify-center gap-1.5 sm:gap-2.5">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
             className={cn(
-              'grid size-11 place-items-center rounded-xl border-2 bg-card transition-colors',
+              'grid aspect-square max-w-11 min-w-0 flex-1 place-items-center rounded-xl border-2 bg-card transition-colors',
               i < valor.length ? 'border-primary' : 'border-border',
               i === valor.length && !desabilitado && 'border-ring',
             )}
