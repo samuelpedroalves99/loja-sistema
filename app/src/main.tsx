@@ -4,6 +4,9 @@ import './index.css'
 import App from './App.tsx'
 import { SessaoProvider } from './lib/sessao'
 import { CaixaProvider } from './lib/caixa'
+import { vigiarVersao } from './lib/versao'
+
+vigiarVersao()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
