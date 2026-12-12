@@ -2,10 +2,14 @@
 // Ao abrir, carrega o catálogo ativo + o saldo desta loja e mostra os produtos com peças.
 // A busca filtra enquanto digita (nome, referência, categoria, cor; código da peça ou EAN bipado
 // mostra só aquele produto, com a peça destacada). Botões de categoria e "Só com peças".
+// 6c: celular — busca presa no alto, cartões que não estouram na tela pequena,
+// ler o código da etiqueta pela câmera.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { Camera, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import LeitorCamera from '@/componentes/LeitorCamera'
+import { bipOk } from '@/lib/bip'
 import { useCaixa } from '@/lib/caixa'
 import { reais } from '@/lib/formato'
 import { mensagemErro, supabaseCaixa } from '@/lib/supabase'
@@ -58,6 +62,8 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
   const [mostrar, setMostrar] = useState(MOSTRAR)
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [camera, setCamera] = useState(false)
+  const [toque] = useState(() => window.matchMedia('(pointer: coarse)').matches)
 
   const carregar = useCallback(async () => {
     setErro('')
@@ -168,117 +174,155 @@ export default function Estoque({ onVoltar }: { onVoltar: () => void }) {
   const pecasNaTela = filtrados.reduce((s, p) => s + p.saldoLoja, 0)
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
       <Topo titulo="Consultar estoque" subtitulo={`${terminal?.caixa_nome ?? ''} · saldo desta loja`} onVoltar={onVoltar} />
-      <main className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              autoFocus
-              className="h-14 rounded-xl px-12 text-lg"
-              placeholder="Nome, referência, cor ou código (pode bipar)"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && busca) {
-                  e.stopPropagation()
-                  setBusca('')
-                }
-              }}
-            />
-            {busca && (
-              <button
-                type="button"
-                aria-label="Limpar busca"
-                className="absolute top-1/2 right-3 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted"
-                onClick={() => setBusca('')}
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-          <Button variant="outline" className="h-14 w-14 shrink-0" aria-label="Atualizar saldos" disabled={ocupado} onClick={() => void carregar()}>
-            {ocupado ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          </Button>
-        </div>
 
-        {categorias.length > 0 && !pecaExata && (
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-            <Chip ativo={!categoria} onClick={() => setCategoria(null)}>
-              Todas
-            </Chip>
-            {categorias.map((c) => (
-              <Chip key={c.id} ativo={categoria === c.id} onClick={() => setCategoria(categoria === c.id ? null : c.id)}>
-                {c.nome} <span className="tabular-nums opacity-60">{contagemCat.get(c.id) ?? 0}</span>
+      {/* busca e filtros ficam presos no alto enquanto a lista rola */}
+      <div className="sticky top-[var(--topo)] z-[5] border-b bg-background/95 backdrop-blur [--topo:3.6rem]">
+        <div className="mx-auto w-full max-w-4xl space-y-3 px-3 py-3 sm:px-6">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                autoFocus={!toque}
+                enterKeyHint="search"
+                className="h-12 rounded-xl pr-10 pl-11 text-base sm:h-14 sm:text-lg"
+                placeholder={toque ? 'Nome, cor ou código' : 'Nome, referência, cor ou código (pode bipar)'}
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && busca) {
+                    e.stopPropagation()
+                    setBusca('')
+                  }
+                }}
+              />
+              {busca && (
+                <button
+                  type="button"
+                  aria-label="Limpar busca"
+                  className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+                  onClick={() => setBusca('')}
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+            <Button variant={toque ? 'default' : 'outline'} className="size-12 shrink-0 rounded-xl sm:size-14" aria-label="Ler código com a câmera" title="Ler código com a câmera" onClick={() => setCamera(true)}>
+              <Camera className="size-5" />
+            </Button>
+            <Button variant="outline" className="size-12 shrink-0 rounded-xl sm:size-14" aria-label="Atualizar saldos" title="Atualizar saldos" disabled={ocupado} onClick={() => void carregar()}>
+              {ocupado ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            </Button>
+          </div>
+
+          {categorias.length > 0 && !pecaExata && (
+            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+              <Chip ativo={!categoria} onClick={() => setCategoria(null)}>
+                Todas
               </Chip>
-            ))}
+              {categorias.map((c) => (
+                <Chip key={c.id} ativo={categoria === c.id} onClick={() => setCategoria(categoria === c.id ? null : c.id)}>
+                  {c.nome} <span className="tabular-nums opacity-60">{contagemCat.get(c.id) ?? 0}</span>
+                </Chip>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              {produtos == null
+                ? 'Carregando…'
+                : `${filtrados.length} ${filtrados.length === 1 ? 'produto' : 'produtos'} · ${pecasNaTela} ${pecasNaTela === 1 ? 'peça' : 'peças'}`}
+            </span>
+            <label className="flex cursor-pointer items-center gap-2 select-none">
+              <input type="checkbox" className="size-4 accent-primary" checked={soComPecas} onChange={(e) => setSoComPecas(e.target.checked)} />
+              Só com peças
+            </label>
           </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <span>
-            {produtos == null
-              ? 'Carregando…'
-              : `${filtrados.length} ${filtrados.length === 1 ? 'produto' : 'produtos'} · ${pecasNaTela} ${pecasNaTela === 1 ? 'peça' : 'peças'} nesta loja`}
-          </span>
-          <label className="flex cursor-pointer items-center gap-2 select-none">
-            <input type="checkbox" className="size-4 accent-primary" checked={soComPecas} onChange={(e) => setSoComPecas(e.target.checked)} />
-            Só com peças nesta loja
-          </label>
         </div>
+      </div>
 
+      <main className="mx-auto w-full max-w-4xl space-y-3 p-3 sm:p-6">
         <Aviso>{erro}</Aviso>
         {produtos != null && filtrados.length === 0 && (
           <Aviso tipo="info">{soComPecas ? 'Nada com peças nesta loja. Desmarque "Só com peças" para ver os zerados.' : 'Nada encontrado.'}</Aviso>
         )}
 
-        <div className="space-y-3">
-          {filtrados.slice(0, mostrar).map((p) => (
-            <div key={p.id} className="space-y-4 rounded-2xl border bg-card p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{p.descricao}</p>
-                  <p className="text-sm text-muted-foreground">
+        {filtrados.slice(0, mostrar).map((p) => {
+          const cores = p.cores.filter((c) => !soComPecas || pecaExata || c.pecas.some((k) => k.saldo > 0))
+          return (
+            <article key={p.id} className="overflow-hidden rounded-2xl border bg-card">
+              <header className="flex items-start gap-3 p-4 pb-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="leading-snug font-semibold break-words">{p.descricao}</h3>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     {p.categoria} · Ref. {p.referencia}
                   </p>
                 </div>
-                <p className={cn('text-xl font-semibold tabular-nums', p.preco == null && 'text-base text-destructive')}>
-                  {p.preco != null ? reais(p.preco) : 'sem preço'}
+                <div className="shrink-0 text-right">
+                  <p className={cn('text-lg leading-tight font-semibold tabular-nums sm:text-xl', p.preco == null && 'text-sm text-destructive')}>
+                    {p.preco != null ? reais(p.preco) : 'sem preço'}
+                  </p>
+                  <p className={cn('text-xs font-medium tabular-nums', p.saldoLoja > 0 ? 'text-positivo' : 'text-muted-foreground')}>
+                    {p.saldoLoja} {p.saldoLoja === 1 ? 'peça' : 'peças'}
+                  </p>
+                </div>
+              </header>
+
+              {cores.length > 0 && (
+                <div className="divide-y border-t">
+                  {cores.map((c) => (
+                    <div key={c.cor} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center">
+                      <span className="truncate text-sm font-medium sm:w-28 sm:shrink-0">{c.cor}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {c.pecas.map((k) => (
+                          <span
+                            key={k.sku_id}
+                            title={k.codigo}
+                            className={cn(
+                              'inline-flex h-8 min-w-14 items-center justify-between gap-2 rounded-lg border px-2.5 text-sm',
+                              k.saldo > 0 ? 'bg-card' : 'border-dashed bg-muted/50 text-muted-foreground',
+                              pecaExata?.sku_id === k.sku_id && 'border-primary ring-2 ring-primary/30',
+                            )}
+                          >
+                            <span className="font-medium">{k.tamanho}</span>
+                            <b className={cn('tabular-nums', k.saldo > 0 ? 'text-positivo' : k.saldo < 0 && 'text-destructive')}>{k.saldo}</b>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(p.saldoLoja === 0 || p.outrosLocais > 0) && (
+                <p className="border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+                  {p.saldoLoja === 0 && 'Sem peças nesta loja.'}
+                  {p.saldoLoja === 0 && p.outrosLocais > 0 && ' '}
+                  {p.outrosLocais > 0 && `+ ${p.outrosLocais} em outros locais`}
                 </p>
-              </div>
-              {p.cores
-                .filter((c) => !soComPecas || pecaExata || c.pecas.some((k) => k.saldo > 0))
-                .map((c) => (
-                  <div key={c.cor} className="flex flex-wrap items-center gap-2">
-                    <span className="w-28 shrink-0 text-sm font-medium">{c.cor}</span>
-                    {c.pecas.map((k) => (
-                      <span
-                        key={k.sku_id}
-                        title={k.codigo}
-                        className={cn(
-                          'inline-flex min-w-16 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-sm',
-                          k.saldo > 0 ? 'bg-card' : 'bg-muted text-muted-foreground',
-                          pecaExata?.sku_id === k.sku_id && 'border-primary ring-2 ring-primary/30',
-                        )}
-                      >
-                        {k.tamanho}
-                        <b className={cn('tabular-nums', k.saldo > 0 ? 'text-positivo' : k.saldo < 0 && 'text-destructive')}>{k.saldo}</b>
-                      </span>
-                    ))}
-                  </div>
-                ))}
-              {p.saldoLoja === 0 && <p className="text-sm text-muted-foreground">Sem peças nesta loja.</p>}
-              {p.outrosLocais > 0 && <p className="text-xs text-muted-foreground">+ {p.outrosLocais} em outros locais</p>}
-            </div>
-          ))}
-        </div>
+              )}
+            </article>
+          )
+        })}
+
         {filtrados.length > mostrar && (
           <Button variant="outline" className="h-12 w-full" onClick={() => setMostrar((m) => m + MOSTRAR)}>
             Mostrar mais ({filtrados.length - mostrar})
           </Button>
         )}
       </main>
+
+      {camera && (
+        <LeitorCamera
+          titulo="Consultar peça"
+          onCodigo={(c) => {
+            bipOk()
+            setBusca(c)
+          }}
+          onFechar={() => setCamera(false)}
+        />
+      )}
     </div>
   )
 }
@@ -289,7 +333,7 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
         ativo ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
       )}
     >

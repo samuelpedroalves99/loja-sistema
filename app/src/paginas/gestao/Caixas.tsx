@@ -1,10 +1,11 @@
 // Gestão › Caixas e aparelhos (etapa 5b).
 // - Aparelhos liberados com o login da loja: renomear, desligar, ver último uso.
-// - Caixas: criar e ligar a um aparelho (o aparelho passa a mostrar a opção Caixa).
+// - Caixas: criar e ligar aparelhos (o aparelho passa a mostrar a opção Caixa).
+//   Desde a 6c um caixa tem vários aparelhos (PC + celulares) na mesma gaveta.
 // - Registro de acessos: entradas e tentativas erradas (destacadas).
 // - Senha da loja: trocar com o PIN; desconecta todos os outros aparelhos.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { AlertTriangle, KeyRound, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Pencil, Plus, Power, ScanLine, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, KeyRound, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Pencil, Plus, Power, ScanLine, ShieldCheck, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -119,14 +120,14 @@ export default function Caixas() {
       if (error) throw error
     })
 
-  function soltarCaixa(cx: Caixa) {
+  function soltarAparelho(cx: Caixa, aparelhoId: string) {
     confirmar(
-      `Tirar o aparelho do ${cx.nome}?`,
-      <p>O aparelho continua liberado (Gestão), mas deixa de vender por este caixa.</p>,
+      `Tirar "${nomeAparelho(aparelhoId)}" do ${cx.nome}?`,
+      <p>O aparelho continua liberado (Gestão), mas deixa de vender por este caixa. Se ele tinha uma venda em andamento, ela passa para o próximo aparelho do caixa que abrir a tela.</p>,
       'Tirar aparelho',
       () =>
         executar(async () => {
-          const { error } = await supabase.rpc('desativar_terminal', { p_caixa_id: cx.id })
+          const { error } = await supabase.rpc('desvincular_aparelho', { p_aparelho_id: aparelhoId })
           if (error) throw error
         }),
       true,
@@ -183,7 +184,7 @@ export default function Caixas() {
   const listaAcessos = soErros ? acessos.filter((a) => !a.ok) : acessos
 
   return (
-    <Pagina titulo="Caixas e aparelhos" descricao="Só aparelhos liberados por um gerente usam o login da loja. Cada caixa vende por um aparelho.">
+    <Pagina titulo="Caixas e aparelhos" descricao="Só aparelhos liberados por um gerente usam o login da loja. Um caixa pode ter vários aparelhos (PC e celulares) vendendo na mesma gaveta.">
       {dialogo}
       {!senhaAberta && <Mensagem>{erro}</Mensagem>}
       <Mensagem tipo="ok">{aviso}</Mensagem>
@@ -274,45 +275,58 @@ export default function Caixas() {
               </Card>
             )}
             {caixas.map((cx) => {
-              const ligado = terminais.find((t) => t.caixa_id === cx.id && t.aparelho_id)
+              const ligados = terminais.filter((t) => t.caixa_id === cx.id && t.aparelho_id).map((t) => t.aparelho_id!)
+              const livres = ativos.filter((a) => !ligados.includes(a.id))
               return (
                 <Card key={cx.id}>
                   <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
                     <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary">
                       <ScanLine className="size-5 text-primary" />
                     </div>
-                    <div className="flex-1">
-                      <CardTitle className="text-base">{cx.nome}</CardTitle>
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="truncate text-base">{cx.nome}</CardTitle>
                       <CardDescription>{nomeLocal(cx.local_id)}</CardDescription>
                     </div>
-                    {ligado ? (
-                      <Badge variant="secondary" className="bg-positivo/10 text-positivo">
-                        Com aparelho
+                    {ligados.length > 0 ? (
+                      <Badge variant="secondary" className="shrink-0 bg-positivo/10 text-positivo">
+                        {ligados.length} {ligados.length === 1 ? 'aparelho' : 'aparelhos'}
                       </Badge>
                     ) : (
-                      <Badge variant="outline">Sem aparelho</Badge>
+                      <Badge variant="outline" className="shrink-0">Sem aparelho</Badge>
                     )}
                   </CardHeader>
-                  <CardContent className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Aparelho que vende por este caixa</Label>
-                    <div className="flex gap-2">
-                      <Select value={ligado?.aparelho_id ?? ''} onValueChange={(v) => ligarAparelho(cx, v)} disabled={enviando || !cx.ativo || ativos.length === 0}>
-                        <SelectTrigger className="flex-1">
-                          <SelectValue placeholder={ativos.length ? 'Escolher aparelho' : 'Nenhum aparelho liberado'} />
+                  <CardContent className="space-y-3">
+                    {ligados.length > 0 && (
+                      <ul className="divide-y rounded-lg border">
+                        {ligados.map((id) => (
+                          <li key={id} className="flex items-center gap-2 py-1 pr-1 pl-3 text-sm">
+                            <MonitorSmartphone className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate">{nomeAparelho(id)}</span>
+                            <Button variant="ghost" size="icon" aria-label={`Tirar ${nomeAparelho(id)} do caixa`} className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => soltarAparelho(cx, id)}>
+                              <X />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">Adicionar aparelho que vende por este caixa</Label>
+                      <Select value="" onValueChange={(v) => ligarAparelho(cx, v)} disabled={enviando || !cx.ativo || livres.length === 0}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder={ativos.length === 0 ? 'Nenhum aparelho liberado' : livres.length === 0 ? 'Todos os aparelhos já estão aqui' : 'Escolher aparelho'} />
                         </SelectTrigger>
                         <SelectContent>
-                          {ativos.map((a) => (
-                            <SelectItem key={a.id} value={a.id}>
-                              {a.nome}
-                            </SelectItem>
-                          ))}
+                          {livres.map((a) => {
+                            const outro = caixas.find((c) => c.id !== cx.id && terminais.some((t) => t.caixa_id === c.id && t.aparelho_id === a.id))
+                            return (
+                              <SelectItem key={a.id} value={a.id}>
+                                {a.nome}
+                                {outro ? ` (sai do ${outro.nome})` : ''}
+                              </SelectItem>
+                            )
+                          })}
                         </SelectContent>
                       </Select>
-                      {ligado && (
-                        <Button variant="ghost" size="icon" aria-label="Tirar aparelho" className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => soltarCaixa(cx)}>
-                          <Power />
-                        </Button>
-                      )}
                     </div>
                   </CardContent>
                 </Card>

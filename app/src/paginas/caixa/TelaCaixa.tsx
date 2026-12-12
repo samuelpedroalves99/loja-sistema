@@ -32,10 +32,11 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const [procurando, setProcurando] = useState(true)
   const sessaoId = terminal?.sessao_id
 
-  // Venda em andamento neste caixa (só pode haver uma)
+  // Venda em andamento NESTE aparelho (6c: cada aparelho do caixa tem no máximo uma).
   const vendaEmAndamento = useCallback(async () => {
     if (!sessaoId) return null
-    const { data } = await supabaseCaixa.from('venda').select('id, vendedor_id').eq('sessao_id', sessaoId).eq('status', 'aberta').limit(1).maybeSingle()
+    const { data: r } = await supabaseCaixa.rpc('minha_venda_aberta')
+    const data = r as { id: string; vendedor_id: string } | null
     if (!data) return null
     const { data: p } = await supabaseCaixa.from('usuario_empresa').select('nome').eq('id', data.vendedor_id).maybeSingle()
     return { id: data.id, vendedor: p?.nome ?? '' }

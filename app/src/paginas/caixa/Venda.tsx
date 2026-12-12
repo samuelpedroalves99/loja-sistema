@@ -5,13 +5,17 @@
 //  - com peça: só sai pagando (finalizar) ou cancelando a venda (PIN do gerente).
 // Quando o banco pede PIN (dica 'sem_saldo', 'desconto_acima_limite', ...), abre o PIN
 // do gerente e repete a operação com a autorização.
+// 6c: celular — câmera para bipar (várias peças seguidas), som de bip igual ao leitor
+// (certo/errado), layout para tela pequena com total e Pagar fixos embaixo.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { BadgePercent, CheckCircle2, CreditCard, Loader2, Minus, Plus, ScanBarcode, ShoppingBag, Trash2, X } from 'lucide-react'
+import { BadgePercent, Camera, CheckCircle2, CreditCard, Loader2, Minus, Plus, ScanBarcode, ShoppingBag, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Desconto from '@/componentes/Desconto'
+import LeitorCamera, { type ResultadoLeitura } from '@/componentes/LeitorCamera'
 import Motivo from '@/componentes/Motivo'
 import PinGerente from '@/componentes/PinGerente'
+import { bipErro, bipOk, desbloquearSom } from '@/lib/bip'
 import { useCaixa } from '@/lib/caixa'
 import { reais } from '@/lib/formato'
 import { descreverSkus, type SkuInfo } from '@/lib/skus'
@@ -58,6 +62,9 @@ const CANAIS = [
   { valor: 'whatsapp', nome: 'WhatsApp' },
 ]
 
+// Celular/tablet: não abre o teclado sozinho (atrapalha a câmera e esconde a tela).
+const telaDeToque = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+
 export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   vendaId: string
   vendedorNome: string
@@ -74,7 +81,12 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   const [dica, setDica] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [painel, setPainel] = useState<Painel>({ tipo: 'nenhum' })
+  const [camera, setCamera] = useState(false)
   const campo = useRef<HTMLInputElement>(null)
+  const [toque] = useState(telaDeToque)
+  const focarCampo = () => {
+    if (!toque) campo.current?.focus()
+  }
 
   const carregar = useCallback(async () => {
     const [v, i] = await Promise.all([
@@ -92,9 +104,11 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     if (v.error) throw v.error
     if (i.error) throw i.error
     const lista = (i.data ?? []) as Item[]
-    setSkus(await descreverSkus(lista.map((x) => x.sku_id)))
+    const mapa = await descreverSkus(lista.map((x) => x.sku_id))
+    setSkus(mapa)
     setVenda(v.data as VendaRow)
     setItens(lista)
+    return { lista, mapa }
   }, [vendaId])
 
   useEffect(() => {
@@ -107,7 +121,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   // Esc: sem peça sai (descarta); com peça avisa que precisa pagar ou cancelar.
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || painel.tipo !== 'nenhum' || ocupado) return
+      if (e.key !== 'Escape' || painel.tipo !== 'nenhum' || ocupado || camera) return
       if (temPecas) setDica('Esta venda tem peças: para sair, pague ou cancele a venda.')
       else descartar()
     }
@@ -117,7 +131,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
 
   const voltarAoCampo = () => {
     setPainel({ tipo: 'nenhum' })
-    setTimeout(() => campo.current?.focus(), 0)
+    setTimeout(focarCampo, 0)
   }
 
   // Executa uma operação; recarrega e volta o foco ao campo do código.
@@ -166,21 +180,24 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     if (error) throw error
   }
 
-  async function bipar(e: FormEvent) {
-    e.preventDefault()
-    const cod = codigo.trim()
-    const quantidade = Math.max(1, qtd)
-    if (!cod) return
+  // Inclui a peça (leitor USB, teclado ou câmera) e toca o bip de certo/errado.
+  // Sem saldo: fecha a câmera e segue o caminho do motivo + PIN do gerente.
+  async function incluirCodigo(cod: string, quantidade: number): Promise<ResultadoLeitura | null> {
     setErro('')
     setDica('')
     setOcupado(true)
     try {
       await incluir(cod, quantidade)
+      bipOk()
       setCodigo('')
       setQtd(1)
-      await carregar()
+      const { lista, mapa } = await carregar()
+      const s = mapa.get(lista.at(-1)?.sku_id ?? '')
+      return { ok: true, mensagem: s ? `${quantidade > 1 ? `${quantidade} × ` : ''}${s.descricao} · ${s.cor} · ${s.tamanho}` : 'Peça incluída' }
     } catch (err) {
+      bipErro()
       if (hintErro(err) === 'sem_saldo') {
+        setCamera(false)
         const msg = mensagemErro(err)
         setPainel({
           tipo: 'motivo',
@@ -193,13 +210,28 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
               setQtd(1)
             }),
         })
-      } else {
-        setErro(mensagemErro(err))
+        return null
       }
+      const msg = mensagemErro(err)
+      setErro(msg)
+      return { ok: false, mensagem: msg }
     } finally {
       setOcupado(false)
-      campo.current?.focus()
     }
+  }
+
+  async function bipar(e: FormEvent) {
+    e.preventDefault()
+    const cod = codigo.trim()
+    if (!cod) return
+    desbloquearSom()
+    await incluirCodigo(cod, Math.max(1, qtd))
+    focarCampo()
+  }
+
+  async function lerDaCamera(cod: string): Promise<ResultadoLeitura | void> {
+    const r = await incluirCodigo(cod, 1)
+    if (r) return r
   }
 
   // ---- desconto -------------------------------------------------------------
@@ -321,57 +353,81 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   const pecas = ativos.reduce((s, i) => s + i.quantidade, 0)
   const descontos = Number(venda.desconto_itens) + Number(venda.desconto_venda)
 
+  const canais = (
+    <div className="flex rounded-xl bg-secondary p-1">
+      {CANAIS.map((c) => (
+        <button
+          key={c.valor}
+          disabled={ocupado}
+          onClick={() => mudarCanal(c.valor)}
+          className={cn(
+            'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+            venda.canal === c.valor ? 'bg-card shadow-xs' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {c.nome}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-dvh flex-col bg-background pb-28 lg:pb-0">
       <Topo
         titulo={`Venda ${venda.codigo}`}
         subtitulo={`${vendedorNome} · ${terminal.caixa_nome}`}
         onVoltar={temPecas ? undefined : descartar}
         voltarTexto="Sair"
-        direita={
-          <div className="flex rounded-xl bg-secondary p-1">
-            {CANAIS.map((c) => (
-              <button
-                key={c.valor}
-                disabled={ocupado}
-                onClick={() => mudarCanal(c.valor)}
-                className={cn('rounded-lg px-3 py-1.5 text-sm font-medium transition-colors', venda.canal === c.valor ? 'bg-card shadow-xs' : 'text-muted-foreground hover:text-foreground')}
-              >
-                {c.nome}
-              </button>
-            ))}
-          </div>
-        }
+        direita={<div className="hidden md:block">{canais}</div>}
       />
 
-      <div className="grid flex-1 gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid flex-1 gap-4 p-3 sm:gap-6 sm:p-6 lg:grid-cols-[1fr_360px]">
         {/* itens */}
-        <section className="flex min-w-0 flex-col gap-4">
-          <form onSubmit={bipar} className="flex gap-2">
-            <div className="relative flex-1">
-              <ScanBarcode className="absolute top-1/2 left-4 size-6 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={campo}
-                autoFocus
-                className="h-14 rounded-xl pl-13 text-lg"
-                placeholder="Bipe ou digite o código da peça"
-                value={codigo}
-                onChange={(e) => setCodigo(e.target.value)}
+        <section className="flex min-w-0 flex-col gap-3 sm:gap-4">
+          <div className="md:hidden">{canais}</div>
+
+          <form onSubmit={bipar} className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 basis-full gap-2 sm:flex-1 sm:basis-0">
+              <div className="relative min-w-0 flex-1">
+                <ScanBarcode className="absolute top-1/2 left-4 size-6 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  ref={campo}
+                  autoFocus={!toque}
+                  enterKeyHint="go"
+                  className="h-14 rounded-xl pl-13 text-lg"
+                  placeholder={toque ? 'Digite o código' : 'Bipe ou digite o código da peça'}
+                  value={codigo}
+                  onChange={(e) => setCodigo(e.target.value)}
+                  disabled={ocupado}
+                />
+              </div>
+              <Button
+                type="button"
+                variant={toque ? 'default' : 'outline'}
+                className="h-14 w-14 shrink-0 rounded-xl"
+                aria-label="Bipar com a câmera"
+                title="Bipar com a câmera"
                 disabled={ocupado}
-              />
+                onClick={() => {
+                  desbloquearSom()
+                  setCamera(true)
+                }}
+              >
+                <Camera className="size-6" />
+              </Button>
             </div>
             <div className="flex items-center rounded-xl border bg-card">
-              <button type="button" aria-label="Menos" className="grid h-14 w-10 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40" disabled={qtd <= 1} onClick={() => setQtd(qtd - 1)}>
+              <button type="button" aria-label="Menos" className="grid h-14 w-11 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40" disabled={qtd <= 1} onClick={() => setQtd(qtd - 1)}>
                 <Minus className="size-4" />
               </button>
               <span className="w-8 text-center text-lg font-semibold tabular-nums" title="Quantidade">
                 {qtd}
               </span>
-              <button type="button" aria-label="Mais" className="grid h-14 w-10 place-items-center text-muted-foreground hover:text-foreground" onClick={() => setQtd(qtd + 1)}>
+              <button type="button" aria-label="Mais" className="grid h-14 w-11 place-items-center text-muted-foreground hover:text-foreground" onClick={() => setQtd(qtd + 1)}>
                 <Plus className="size-4" />
               </button>
             </div>
-            <Button className="h-14 px-6 text-base" disabled={ocupado || !codigo.trim()}>
+            <Button className="h-14 flex-1 px-6 text-base sm:flex-none" disabled={ocupado || !codigo.trim()}>
               {ocupado ? <Loader2 className="animate-spin" /> : <Plus />} Incluir
             </Button>
           </form>
@@ -380,11 +436,25 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
           <Aviso tipo="info">{dica}</Aviso>
 
           {itens.length === 0 ? (
-            <div className="grid flex-1 place-items-center rounded-2xl border-2 border-dashed py-16 text-center">
-              <div className="space-y-2">
+            <div className="grid flex-1 place-items-center rounded-2xl border-2 border-dashed px-4 py-12 text-center sm:py-16">
+              <div className="space-y-3">
                 <ScanBarcode className="mx-auto size-10 text-muted-foreground/60" />
                 <p className="font-medium">Nenhuma peça ainda</p>
-                <p className="text-sm text-muted-foreground">Bipe a etiqueta ou digite o código. Esc sai sem vender.</p>
+                <p className="text-sm text-muted-foreground">
+                  {toque ? 'Toque em "Bipar com a câmera" e aponte para a etiqueta.' : 'Bipe a etiqueta ou digite o código. Esc sai sem vender.'}
+                </p>
+                {toque && (
+                  <Button
+                    className="h-12 px-6 text-base"
+                    disabled={ocupado}
+                    onClick={() => {
+                      desbloquearSom()
+                      setCamera(true)
+                    }}
+                  >
+                    <Camera className="size-5" /> Bipar com a câmera
+                  </Button>
+                )}
               </div>
             </div>
           ) : (
@@ -393,28 +463,28 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
                 const s = skus.get(i.sku_id)
                 const cancelado = i.status !== 'ativo'
                 return (
-                  <li key={i.id} className={cn('flex items-center gap-4 rounded-2xl border bg-card p-4', cancelado && 'opacity-50')}>
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold">{i.sequencia}</span>
+                  <li key={i.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-3 sm:flex-nowrap sm:gap-4 sm:p-4', cancelado && 'opacity-50')}>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-sm font-semibold sm:size-9">{i.sequencia}</span>
                     <div className="min-w-0 flex-1">
                       <p className={cn('truncate font-medium', cancelado && 'line-through')}>{s?.descricao ?? '…'}</p>
                       <p className="truncate text-sm text-muted-foreground">
                         {s?.cor} · {s?.tamanho} · {s?.codigo_sku}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground tabular-nums">
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs text-muted-foreground tabular-nums sm:text-sm">
                         {i.quantidade} × {reais(i.preco_unit)}
                       </p>
-                      {Number(i.desconto_valor) > 0 && <p className="text-sm text-destructive tabular-nums">− {reais(i.desconto_valor)}</p>}
+                      {Number(i.desconto_valor) > 0 && <p className="text-xs text-destructive tabular-nums sm:text-sm">− {reais(i.desconto_valor)}</p>}
                       <p className="font-semibold tabular-nums">{cancelado ? 'cancelado' : reais(Number(i.valor_bruto) - Number(i.desconto_valor))}</p>
                     </div>
                     {!cancelado && (
-                      <div className="flex gap-1">
-                        <Button variant="ghost" size="icon" title="Desconto no item" disabled={ocupado} onClick={() => setPainel({ tipo: 'desconto-item', item: i })}>
-                          <BadgePercent />
+                      <div className="flex basis-full justify-end gap-1 border-t pt-1 sm:basis-auto sm:border-0 sm:pt-0">
+                        <Button variant="ghost" size="sm" title="Desconto no item" disabled={ocupado} onClick={() => setPainel({ tipo: 'desconto-item', item: i })}>
+                          <BadgePercent /> <span className="sm:hidden">Desconto</span>
                         </Button>
-                        <Button variant="ghost" size="icon" title="Cancelar item" className="text-destructive hover:text-destructive" disabled={ocupado} onClick={() => cancelarItem(i)}>
-                          <Trash2 />
+                        <Button variant="ghost" size="sm" title="Cancelar item" className="text-destructive hover:text-destructive" disabled={ocupado} onClick={() => cancelarItem(i)}>
+                          <Trash2 /> <span className="sm:hidden">Cancelar</span>
                         </Button>
                       </div>
                     )}
@@ -425,9 +495,9 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
           )}
         </section>
 
-        {/* resumo */}
+        {/* resumo (no celular: total e Pagar ficam na barra fixa embaixo) */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <div className="space-y-5 rounded-3xl border bg-card p-6 shadow-xs">
+          <div className="space-y-3 rounded-3xl border bg-card p-4 shadow-xs sm:p-6 lg:space-y-5">
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">
@@ -442,22 +512,39 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
                 </div>
               )}
             </div>
-            <div className="border-t pt-4">
+            <div className="hidden border-t pt-4 lg:block">
               <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Total</p>
               <p className="text-5xl font-semibold tracking-tight tabular-nums">{reais(venda.total)}</p>
             </div>
-            <Button className="h-14 w-full text-lg" disabled={ocupado || !temPecas} onClick={() => setPainel({ tipo: 'pagar' })}>
+            <Button className="hidden h-14 w-full text-lg lg:flex" disabled={ocupado || !temPecas} onClick={() => setPainel({ tipo: 'pagar' })}>
               <CreditCard className="size-5" /> Pagar
             </Button>
-            <Button variant="outline" className="h-11 w-full" disabled={ocupado || !temPecas} onClick={() => setPainel({ tipo: 'desconto-venda' })}>
-              <BadgePercent /> Desconto no total
-            </Button>
-            <Button variant="ghost" className="w-full text-destructive hover:text-destructive" disabled={ocupado} onClick={temPecas ? cancelarVenda : descartar}>
-              <X /> Cancelar venda
-            </Button>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+              <Button variant="outline" className="h-11 w-full" disabled={ocupado || !temPecas} onClick={() => setPainel({ tipo: 'desconto-venda' })}>
+                <BadgePercent /> <span className="truncate">Desconto no total</span>
+              </Button>
+              <Button variant="ghost" className="h-11 w-full text-destructive hover:text-destructive" disabled={ocupado} onClick={temPecas ? cancelarVenda : descartar}>
+                <X /> <span className="truncate">Cancelar venda</span>
+              </Button>
+            </div>
           </div>
         </aside>
       </div>
+
+      {/* barra fixa do celular */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card/95 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur lg:hidden">
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="text-xs text-muted-foreground">
+            Total · {pecas} {pecas === 1 ? 'peça' : 'peças'}
+          </p>
+          <p className="truncate text-2xl font-semibold tabular-nums">{reais(venda.total)}</p>
+        </div>
+        <Button className="h-12 px-6 text-base" disabled={ocupado || !temPecas} onClick={() => setPainel({ tipo: 'pagar' })}>
+          <CreditCard className="size-5" /> Pagar
+        </Button>
+      </div>
+
+      {camera && <LeitorCamera titulo={`Venda ${venda.codigo}`} continuo onCodigo={lerDaCamera} onFechar={() => setCamera(false)} />}
 
       {painel.tipo === 'desconto-item' && (
         <Desconto titulo={`Desconto no item ${painel.item.sequencia}`} base={Number(painel.item.valor_bruto)} onAplicar={(m, v) => aplicarDesconto(painel.item, m, v)} onCancelar={voltarAoCampo} />

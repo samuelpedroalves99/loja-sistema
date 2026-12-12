@@ -161,7 +161,7 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
     <div className="min-h-screen bg-background">
       <Topo titulo={`Pagamento · venda ${codigo}`} subtitulo="Escolha a forma. Dá para misturar formas." onVoltar={onVoltar} voltarTexto="Itens" />
 
-      <main className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6">
+      <main className="mx-auto w-full max-w-4xl space-y-4 p-3 sm:space-y-6 sm:p-6">
         <Placar
           itens={[
             { rotulo: 'Total', valor: reais(total) },
@@ -180,8 +180,8 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
               return (
                 <li key={p.id} className="flex items-center gap-3 px-4 py-3">
                   <Icone className="size-5 text-primary" />
-                  <div className="flex-1">
-                    <p className="font-medium">{f?.nome ?? p.forma}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{f?.nome ?? p.forma}</p>
                     <p className="text-xs text-muted-foreground">{p.parcelas > 1 ? `${p.parcelas}x` : 'à vista'}</p>
                   </div>
                   <p className="font-semibold tabular-nums">{reais(p.valor)}</p>
@@ -201,12 +201,12 @@ export default function Pagamento({ vendaId, codigo, total, empresaId, onVoltar,
                 key={f.valor}
                 disabled={ocupado}
                 onClick={() => escolher(f.valor)}
-                className="flex items-center gap-3 rounded-2xl border bg-card p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md active:scale-[0.98] disabled:opacity-50"
+                className="flex min-w-0 items-center gap-2.5 rounded-2xl border bg-card p-3 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md active:scale-[0.98] disabled:opacity-50 sm:gap-3 sm:p-5"
               >
-                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary">
-                  <f.icone className="size-6 text-primary" />
+                <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary sm:size-11">
+                  <f.icone className="size-5 text-primary sm:size-6" />
                 </div>
-                <span className="font-semibold">{f.nome}</span>
+                <span className="min-w-0 text-sm leading-tight font-semibold sm:text-base">{f.nome}</span>
               </button>
             ))}
           </div>

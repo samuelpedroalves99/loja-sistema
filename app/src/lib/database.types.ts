@@ -2263,6 +2263,7 @@ export type Database = {
           numero: number
           sessao_id: string
           status: string
+          terminal_id: string | null
           total: number
           troco: number
           valor_bruto: number
@@ -2294,6 +2295,7 @@ export type Database = {
           numero: number
           sessao_id: string
           status?: string
+          terminal_id?: string | null
           total?: number
           troco?: number
           valor_bruto?: number
@@ -2324,6 +2326,7 @@ export type Database = {
           numero?: number
           sessao_id?: string
           status?: string
+          terminal_id?: string | null
           total?: number
           troco?: number
           valor_bruto?: number
@@ -2378,6 +2381,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "usuario_empresa"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venda_terminal_fk"
+            columns: ["empresa_id", "terminal_id"]
+            isOneToOne: false
+            referencedRelation: "terminal"
+            referencedColumns: ["empresa_id", "id"]
           },
           {
             foreignKeyName: "venda_vendedor_id_fkey"
@@ -2860,6 +2870,10 @@ export type Database = {
         Args: { p_empresa_id: string; p_pin: string }
         Returns: Json
       }
+      conferir_venda_do_aparelho: {
+        Args: { p_terminal_id: string }
+        Returns: undefined
+      }
       consumir_autorizacao: {
         Args: {
           p_acao: string
@@ -2916,6 +2930,10 @@ export type Database = {
       }
       desativar_terminal: { Args: { p_caixa_id: string }; Returns: undefined }
       desligar_aparelho: { Args: { p_aparelho_id: string }; Returns: undefined }
+      desvincular_aparelho: {
+        Args: { p_aparelho_id: string }
+        Returns: undefined
+      }
       ean13_digito: { Args: { p_12: string }; Returns: number }
       eh_gerente: { Args: { p_empresa_id: string }; Returns: boolean }
       email_da_loja: { Args: { p_usuario: string }; Returns: string }
@@ -2969,6 +2987,7 @@ export type Database = {
       loja_estado: { Args: { p_token: string }; Returns: Json }
       manter_gestao: { Args: Record<PropertyKey, never>; Returns: Json }
       meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
+      minha_venda_aberta: { Args: Record<PropertyKey, never>; Returns: Json }
       novo_codigo_vendedor: { Args: { p_empresa_id: string }; Returns: string }
       painel_gerente: {
         Args: { p_empresa_id: string; p_fim: string; p_inicio: string }
@@ -3181,6 +3200,7 @@ export type Database = {
           numero: number
           sessao_id: string
           status: string
+          terminal_id: string | null
           total: number
           troco: number
           valor_bruto: number

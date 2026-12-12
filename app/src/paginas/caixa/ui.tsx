@@ -64,18 +64,18 @@ export function Bloco({ icone: Icone, titulo, texto, onClick, destaque, desabili
 // Quadro de números (Total / Pago / Falta...).
 export function Placar({ itens }: { itens: { rotulo: string; valor: string; tom?: 'normal' | 'falta' | 'ok' }[] }) {
   return (
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid grid-cols-3 gap-2 sm:gap-3">
       {itens.map((i) => (
         <div
           key={i.rotulo}
           className={cn(
-            'rounded-2xl border bg-card p-4',
+            'min-w-0 rounded-2xl border bg-card p-2.5 sm:p-4',
             i.tom === 'falta' && 'border-amber-300 bg-amber-50',
             i.tom === 'ok' && 'border-positivo/40 bg-positivo/5',
           )}
         >
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{i.rotulo}</p>
-          <p className={cn('mt-1 text-2xl font-semibold tabular-nums', i.tom === 'falta' && 'text-amber-900', i.tom === 'ok' && 'text-positivo')}>{i.valor}</p>
+          <p className="truncate text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">{i.rotulo}</p>
+          <p className={cn('mt-1 truncate text-base font-semibold tabular-nums sm:text-2xl', i.tom === 'falta' && 'text-amber-900', i.tom === 'ok' && 'text-positivo')}>{i.valor}</p>
         </div>
       ))}
     </div>
