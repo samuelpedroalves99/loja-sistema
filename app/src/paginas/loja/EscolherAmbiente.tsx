@@ -1,4 +1,5 @@
-// Aparelho liberado: escolher Gestão (gerente + PIN de 6 dígitos) ou Caixa (vendedora pelo código).
+// Escolher Gestão (gerente + PIN de 6 dígitos) ou Caixa (vendedora pelo código).
+// Loja com mais de um caixa: na 1ª vez o aparelho escolhe qual (6f).
 import { useState } from 'react'
 import { ArrowLeft, BarChart3, ChevronRight, Loader2, LogOut, MonitorSmartphone, ScanLine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,13 +11,15 @@ import { cn } from '@/lib/utils'
 import { Chip, Mensagem } from '@/paginas/gestao/comum'
 
 export default function EscolherAmbiente() {
-  const { estado, entrarGestao, entrarCaixa, sairDaLoja } = useLoja()
-  const [passo, setPasso] = useState<'escolher' | 'gestao'>('escolher')
+  const { estado, entrarGestao, entrarCaixa, escolherCaixa, sairDaLoja } = useLoja()
+  const [passo, setPasso] = useState<'escolher' | 'gestao' | 'caixa'>('escolher')
   const [gerente, setGerente] = useState('')
   const [pin, setPin] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   if (!estado) return null
+  const caixas = estado.caixas ?? []
+  const horario = estado.horario?.abre ? ` Funciona das ${estado.horario.abre} às ${estado.horario.fecha}.` : ''
 
   async function executar(op: () => Promise<void>) {
     setErro('')
@@ -76,11 +79,30 @@ export default function EscolherAmbiente() {
           <Cartao
             icone={ScanLine}
             titulo={estado.caixa ? `Caixa · ${estado.caixa.caixa_nome}` : 'Caixa'}
-            texto={estado.caixa ? 'Vender, trocar e consultar. Vendedora pelo código.' : 'Este aparelho ainda não é um caixa. O gerente liga em Caixas e aparelhos.'}
-            desligado={!estado.caixa}
-            onClick={() => executar(entrarCaixa)}
+            texto={caixas.length === 0 ? 'Nenhum caixa cadastrado. O gerente cria em Caixas e aparelhos.' : `Vender, trocar e consultar. Vendedora pelo código.${horario}`}
+            desligado={caixas.length === 0}
+            onClick={() => (estado.caixa ? executar(entrarCaixa) : setPasso('caixa'))}
           />
           <Mensagem>{erro}</Mensagem>
+        </div>
+      ) : passo === 'caixa' ? (
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Qual caixa este aparelho vai usar?</p>
+            <p className="text-xs text-muted-foreground">O aparelho lembra da escolha. Vendas e gaveta ficam nesse caixa.</p>
+            <div className="grid gap-2">
+              {caixas.map((c) => (
+                <Button key={c.id} variant="outline" className="h-12 justify-start text-base" disabled={enviando} onClick={() => executar(() => escolherCaixa(c.id))}>
+                  <ScanLine /> {c.nome}
+                </Button>
+              ))}
+            </div>
+          </div>
+          {enviando && <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />}
+          <Mensagem>{erro}</Mensagem>
+          <Button variant="ghost" className="w-full" onClick={() => setPasso('escolher')}>
+            <ArrowLeft /> Voltar
+          </Button>
         </div>
       ) : (
         <div className="space-y-5">

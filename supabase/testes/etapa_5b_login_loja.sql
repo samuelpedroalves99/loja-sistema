@@ -85,16 +85,16 @@ begin
         -- --- aparelho 1: liberar ----------------------------------------------
         perform set_config('request.jwt.claims', c1, true);
         res := public.loja_estado(null);
-        r := r || case when not (res->>'liberado')::boolean and jsonb_array_length(res->'gerentes') = 2
+        r := r || case when (res->>'liberado')::boolean and res->>'token' is not null and jsonb_array_length(res->'gerentes') = 2
                          and not (res->'gerentes')::text like '%adm%'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T08 aparelho novo: lista 2 gerentes, sem o admin';
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T08 aparelho novo entra sozinho (6f): lista 2 gerentes, sem o admin';
         execute 'reset role';   -- usuario_atual é interna (o app não chama direto)
         begin
             perform public.usuario_atual(emp_a);
-            r := r || E'\nFALHOU T09 aparelho não liberado não deveria ter identidade';
+            r := r || E'\nFALHOU T09 aparelho sem ambiente não deveria ter identidade';
         exception when others then
             get stacked diagnostics v_hint = pg_exception_hint;
-            r := r || case when v_hint = 'aparelho_nao_liberado' then E'\nok     ' else E'\nFALHOU ' end || 'T09 sem liberar: hint aparelho_nao_liberado';
+            r := r || case when v_hint = 'ambiente_obrigatorio' then E'\nok     ' else E'\nFALHOU ' end || 'T09 sem Gestão/Caixa: hint ambiente_obrigatorio';
         end;
         execute 'set local role authenticated';
         res := public.liberar_aparelho('PC do escritório', ger_l, '654321');
@@ -175,7 +175,7 @@ begin
             r := r || E'\nok     T26 hash do token do aparelho é invisível';
         end;
         select count(*) into n from public.aparelho where empresa_id = emp_a and ativo;
-        r := r || case when n = 1 then E'\nok     ' else E'\nFALHOU ' end || 'T27 gerente vê 1 aparelho liberado';
+        r := r || case when n >= 1 then E'\nok     ' else E'\nFALHOU ' end || 'T27 gerente vê os aparelhos conectados';
 
         execute 'reset role';
         begin

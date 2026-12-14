@@ -26,7 +26,7 @@ export default function TelaMarca({ children, largura = 'max-w-sm' }: { children
               <BarChart3 className="size-4 text-primary" /> Resultados por dia, mês e ano
             </li>
             <li className="flex items-center gap-3">
-              <ShieldCheck className="size-4 text-primary" /> Só aparelhos liberados pelo gerente
+              <ShieldCheck className="size-4 text-primary" /> Equipe entra com código; gerente com PIN
             </li>
           </ul>
         </div>

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Teste da etapa 6e — vendas em aberto (sem venda vazia, entrar na venda) e reconectar aparelho
+-- Teste da etapa 6e — vendas em aberto: sem venda vazia e entrar na venda de outro aparelho
 -- -----------------------------------------------------------------------------
 -- Como rodar:  npx supabase db query --remote --yes -f supabase/testes/etapa_6e_vendas_em_aberto.sql
 -- NÃO deixa rastro (rollback proposital). Sequence do código da empresa volta.
@@ -15,8 +15,6 @@ declare
     u_l      uuid := gen_random_uuid();    -- login da loja
     s1       uuid := gen_random_uuid();    -- celular 1
     s2       uuid := gen_random_uuid();    -- celular 2
-    s3       uuid := gen_random_uuid();    -- celular 1 de novo, depois de perder a chave
-    c3       text;  tok3 text;
     c1       text;  c2 text;  cg text;
     emp      uuid;  loja uuid;  ue_g1 uuid;
     cat      uuid;  cor_pre uuid;  t_m uuid;  prod uuid;  sku_pm uuid;  ent uuid;
@@ -175,37 +173,6 @@ begin
         r := r || case when (select status from public.venda where id = v3) = 'cancelada'
                          and (select status from public.caixa_sessao where id = ses) = 'fechada'
                        then E'\nok     ' else E'\nFALHOU ' end || 'T09 fechamento descarta a venda vazia sozinho e fecha';
-
-        -- ---------------------------------------------------------------------
-        -- Celular que perdeu a chave: reconecta como o MESMO aparelho
-        -- ---------------------------------------------------------------------
-        perform set_config('request.jwt.claims', cg, true);
-        execute 'reset role';
-        insert into auth.sessions (id, user_id, created_at) values (s3, u_l, now());
-        execute 'set local role authenticated';
-        c3 := json_build_object('sub', u_l, 'role', 'authenticated', 'session_id', s3)::text;
-        perform set_config('request.jwt.claims', c3, true);
-        res := public.loja_estado(null);
-        r := r || case when not (res->>'liberado')::boolean
-                         and exists (select 1 from jsonb_array_elements(res->'aparelhos') e where (e->>'id')::uuid = ap1 and e->>'nome' = 'Celular da Ana')
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T10 tela de liberar mostra os aparelhos já liberados';
-
-        res := public.liberar_aparelho('', ue_g1, '000000', ap1);
-        r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T11 reconectar exige o PIN certo do gerente';
-
-        select count(*) into n from public.aparelho where empresa_id = emp;
-        res := public.liberar_aparelho('', ue_g1, '123456', ap1);
-        tok3 := res->>'token';
-        r := r || case when (res->>'ok')::boolean and (res->>'aparelho_id')::uuid = ap1
-                         and (select count(*) from public.aparelho where empresa_id = emp) = n
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T12 reconectar não cria aparelho novo';
-        res := public.loja_estado(tok3);
-        r := r || case when (res->>'liberado')::boolean and (res->>'aparelho_id')::uuid = ap1
-                         and res->>'aparelho_nome' = 'Celular da Ana' and res->'caixa'->>'caixa_nome' = 'Caixa da loja'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T13 volta com o mesmo nome e o mesmo caixa';
-        perform set_config('request.jwt.claims', c1, true);
-        res := public.loja_estado(tok1);
-        r := r || case when not (res->>'liberado')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T14 a chave antiga deixa de valer';
 
         execute 'reset role';
 

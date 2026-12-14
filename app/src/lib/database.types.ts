@@ -123,7 +123,7 @@ export type Database = {
           desligado_por: string | null
           empresa_id: string
           id: string
-          liberado_por: string
+          liberado_por: string | null
           nome: string
           token_hash: string
           ultimo_uso: string | null
@@ -137,7 +137,7 @@ export type Database = {
           desligado_por?: string | null
           empresa_id: string
           id?: string
-          liberado_por: string
+          liberado_por?: string | null
           nome: string
           token_hash: string
           ultimo_uso?: string | null
@@ -150,7 +150,7 @@ export type Database = {
           desligado_por?: string | null
           empresa_id?: string
           id?: string
-          liberado_por?: string
+          liberado_por?: string | null
           nome?: string
           token_hash?: string
           ultimo_uso?: string | null
@@ -1111,6 +1111,8 @@ export type Database = {
           atualizado_em: string | null
           atualizado_por: string | null
           autorizacao_validade_min: number
+          caixa_abre: string | null
+          caixa_fecha: string | null
           codigo: number
           criado_em: string
           criado_por: string | null
@@ -1134,6 +1136,8 @@ export type Database = {
           atualizado_em?: string | null
           atualizado_por?: string | null
           autorizacao_validade_min?: number
+          caixa_abre?: string | null
+          caixa_fecha?: string | null
           codigo?: number
           criado_em?: string
           criado_por?: string | null
@@ -1156,6 +1160,8 @@ export type Database = {
           atualizado_em?: string | null
           atualizado_por?: string | null
           autorizacao_validade_min?: number
+          caixa_abre?: string | null
+          caixa_fecha?: string | null
           codigo?: number
           criado_em?: string
           criado_por?: string | null
@@ -1835,7 +1841,7 @@ export type Database = {
       terminal: {
         Row: {
           aparelho_id: string | null
-          ativado_por: string
+          ativado_por: string | null
           ativo: boolean
           caixa_id: string
           criado_em: string
@@ -1851,7 +1857,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           aparelho_id?: string | null
-          ativado_por: string
+          ativado_por?: string | null
           ativo?: boolean
           caixa_id: string
           criado_em?: string
@@ -1866,7 +1872,7 @@ export type Database = {
         }
         Update: {
           aparelho_id?: string | null
-          ativado_por?: string
+          ativado_por?: string | null
           ativo?: boolean
           caixa_id?: string
           criado_em?: string
@@ -2862,6 +2868,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      assumir_venda: { Args: { p_venda_id: string }; Returns: undefined }
       autorizar_com_pin: {
         Args: {
           p_acao: string
@@ -2903,6 +2910,7 @@ export type Database = {
         Args: { p_sessao_id: string }
         Returns: number
       }
+      caixa_no_horario: { Args: { p_empresa_id: string }; Returns: boolean }
       cancelar_balanco: { Args: { p_balanco_id: string }; Returns: undefined }
       cancelar_entrada: {
         Args: { p_entrada_id: string; p_motivo: string }
@@ -2979,6 +2987,10 @@ export type Database = {
         Args: { p_categoria_id: string; p_tamanho_ids: string[] }
         Returns: undefined
       }
+      definir_horario_caixa: {
+        Args: { p_abre: string; p_empresa_id: string; p_fecha: string }
+        Returns: undefined
+      }
       definir_login_loja: {
         Args: { p_empresa_id: string; p_usuario: string }
         Returns: undefined
@@ -2992,6 +3004,10 @@ export type Database = {
         Returns: string
       }
       desativar_terminal: { Args: { p_caixa_id: string }; Returns: undefined }
+      descartar_vendas_vazias: {
+        Args: { p_motivo: string; p_sessao_id: string }
+        Returns: number
+      }
       desligar_aparelho: { Args: { p_aparelho_id: string }; Returns: undefined }
       desvincular_aparelho: {
         Args: { p_aparelho_id: string }
@@ -3009,6 +3025,7 @@ export type Database = {
         Args: { p_gerente_id: string; p_pin: string }
         Returns: Json
       }
+      escolher_caixa: { Args: { p_caixa_id: string }; Returns: Json }
       fechar_caixa: {
         Args: {
           p_autorizacao_id?: string
@@ -3043,27 +3060,17 @@ export type Database = {
         Returns: string
       }
       liberar_aparelho: {
-        Args: { p_aparelho_id?: string; p_gerente_id: string; p_nome: string; p_pin: string }
+        Args: { p_gerente_id: string; p_nome: string; p_pin: string }
         Returns: Json
       }
       loja_do_login: { Args: Record<PropertyKey, never>; Returns: string }
-      loja_estado: { Args: { p_token: string }; Returns: Json }
+      loja_estado: { Args: { p_nome?: string; p_token: string }; Returns: Json }
       manter_gestao: { Args: Record<PropertyKey, never>; Returns: Json }
-      meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
-      assumir_venda: { Args: { p_venda_id: string }; Returns: undefined }
-      vendas_em_aberto: {
-        Args: never
-        Returns: {
-          aparelho: string
-          codigo: string
-          criado_em: string
-          deste_aparelho: boolean
-          pecas: number
-          total: number
-          venda_id: string
-          vendedor: string
-        }[]
+      mensagem_horario_caixa: {
+        Args: { p_empresa_id: string }
+        Returns: string
       }
+      meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
       minha_venda_aberta: { Args: Record<PropertyKey, never>; Returns: Json }
       novo_codigo_vendedor: { Args: { p_empresa_id: string }; Returns: string }
       painel_gerente: {
@@ -3207,7 +3214,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           aparelho_id: string | null
-          ativado_por: string
+          ativado_por: string | null
           ativo: boolean
           caixa_id: string
           criado_em: string
@@ -3240,6 +3247,10 @@ export type Database = {
       travar_estoque: {
         Args: { p_local_id: string; p_sku_id: string }
         Returns: undefined
+      }
+      trocar_codigo_vendedor: {
+        Args: { p_usuario_id: string }
+        Returns: string
       }
       trocar_senha_loja: {
         Args: { p_empresa_id: string; p_nova_senha: string; p_pin: string }
@@ -3294,6 +3305,19 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      vendas_em_aberto: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          aparelho: string
+          codigo: string
+          criado_em: string
+          deste_aparelho: boolean
+          pecas: number
+          total: number
+          venda_id: string
+          vendedor: string
+        }[]
       }
       vincular_caixa: {
         Args: { p_aparelho_id: string; p_caixa_id: string }

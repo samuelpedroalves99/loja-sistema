@@ -3,7 +3,7 @@
 // (código desativado não entra mais no caixa). Também cadastra GERENTE sem e-mail (nome + PIN de 6).
 // O admin master não aparece aqui.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { BadgePercent, KeyRound, Loader2, Mail, UserPlus, UserX, UserCheck, Users } from 'lucide-react'
+import { BadgePercent, KeyRound, RefreshCw, Loader2, Mail, UserPlus, UserX, UserCheck, Users } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -92,6 +92,21 @@ export default function Equipe() {
     })
   }
 
+  // 6f: código vazou ou a vendedora esqueceu → sorteia outro; o antigo para na hora
+  function pedirTrocarCodigo(p: Pessoa) {
+    confirmar(
+      `Trocar o código de ${p.nome}?`,
+      <p>O código {p.codigo_vendedor ? <strong>{p.codigo_vendedor}</strong> : ''} para de funcionar na hora e o sistema sorteia um novo. Avise {p.nome} do código novo.</p>,
+      'Trocar código',
+      () =>
+        executar(async () => {
+          const { data, error } = await supabase.rpc('trocar_codigo_vendedor', { p_usuario_id: p.id })
+          if (error) throw error
+          setCodigoNovo({ nome: p.nome, codigo: data })
+        }),
+    )
+  }
+
   function alterar(p: Pessoa, mudanca: Partial<Pick<Pessoa, 'ativo' | 'desconto_max_pct'>>) {
     return executar(async () => {
       const { error } = await supabase.rpc('alterar_usuario', {
@@ -141,6 +156,7 @@ export default function Equipe() {
                 eu={p.id === atual!.id}
                 enviando={enviando}
                 onGerar={() => gerarCodigo(p)}
+                onTrocar={() => pedirTrocarCodigo(p)}
                 onDesconto={() => {
                   setEditando(p)
                   setDescEdit(String(Number(p.desconto_max_pct)))
@@ -259,7 +275,7 @@ export default function Equipe() {
   )
 }
 
-function LinhaPessoa({ p, eu, enviando, onGerar, onDesconto, onDesativar }: { p: Pessoa; eu: boolean; enviando: boolean; onGerar: () => void; onDesconto: () => void; onDesativar: () => void }) {
+function LinhaPessoa({ p, eu, enviando, onGerar, onTrocar, onDesconto, onDesativar }: { p: Pessoa; eu: boolean; enviando: boolean; onGerar: () => void; onTrocar: () => void; onDesconto: () => void; onDesativar: () => void }) {
   const gerente = p.perfil === 'gerente'
   return (
     <div className="flex flex-wrap items-center gap-3 px-6 py-4">
@@ -286,9 +302,14 @@ function LinhaPessoa({ p, eu, enviando, onGerar, onDesconto, onDesativar }: { p:
         </p>
       </div>
       {p.codigo_vendedor ? (
-        <div className="rounded-lg bg-secondary px-3 py-1.5 text-center">
-          <p className="text-[10px] text-muted-foreground uppercase">código</p>
-          <p className="font-mono text-base font-semibold tracking-widest">{p.codigo_vendedor}</p>
+        <div className="flex items-center gap-1">
+          <div className="rounded-lg bg-secondary px-3 py-1.5 text-center">
+            <p className="text-[10px] text-muted-foreground uppercase">código</p>
+            <p className="font-mono text-base font-semibold tracking-widest">{p.codigo_vendedor}</p>
+          </div>
+          <Button variant="ghost" size="icon" title="Trocar código" disabled={enviando} onClick={onTrocar}>
+            <RefreshCw />
+          </Button>
         </div>
       ) : (
         <Button variant="outline" size="sm" disabled={enviando} onClick={onGerar}>

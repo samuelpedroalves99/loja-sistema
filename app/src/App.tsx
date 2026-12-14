@@ -1,7 +1,6 @@
 // Decide qual tela mostrar.
 // 1. Login da LOJA neste aparelho (cliente supabaseLoja):
-//    não liberado → Liberar aparelho (gerente + PIN)
-//    liberado, sem ambiente → Escolher Gestão ou Caixa
+//    sem ambiente → Escolher Gestão ou Caixa (aparelho é reconhecido sozinho desde a 6f)
 //    Gestão → layout da Gestão (gerente do PIN; tranca em 10 min)
 //    Caixa → tela do caixa (vendedora pelo código)
 // 2. Login PESSOAL por e-mail (admin / gerente de casa) → escolher loja → início.
@@ -14,7 +13,6 @@ import Login from './paginas/Login'
 import EscolherEmpresa from './paginas/EscolherEmpresa'
 import Inicio from './paginas/Inicio'
 import TelaCaixa from './paginas/caixa/TelaCaixa'
-import LiberarAparelho from './paginas/loja/LiberarAparelho'
 import EscolherAmbiente from './paginas/loja/EscolherAmbiente'
 import GestaoNaLoja from './paginas/loja/GestaoNaLoja'
 
@@ -44,7 +42,6 @@ export default function App() {
 
   // 1. login da loja neste aparelho
   if (loja.sessaoLoja && loja.estado) {
-    if (!loja.estado.liberado) return <LiberarAparelho />
     if (loja.estado.modo === 'gestao') return <GestaoNaLoja />
     if (loja.estado.modo === 'caixa' && loja.terminal) return <TelaCaixa onAreaGerente={loja.sairAmbiente} />
     return <EscolherAmbiente />

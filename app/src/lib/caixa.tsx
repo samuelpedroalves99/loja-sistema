@@ -1,9 +1,9 @@
 // Estado do LOGIN DA LOJA neste aparelho (etapa 5b).
 // 1. Alguém entra com o usuário da loja (ex.: shopbe) + senha  → cliente supabaseLoja.
-// 2. loja_estado(token) diz se ESTE aparelho está liberado (o token fica só aqui, em localStorage).
-//    Não liberado → um gerente libera com nome + PIN (liberar_aparelho devolve o token).
-// 3. Liberado → escolhe o ambiente: Gestão (gerente + PIN, tranca em 10 min) ou Caixa
-//    (se o aparelho estiver ligado a um caixa; vendedora pelo código).
+// 2. loja_estado(token) reconhece ESTE aparelho pela chave guardada aqui. Aparelho novo é
+//    registrado sozinho (6f: sem liberação do gerente) e a chave nova volta para o app guardar.
+// 3. Escolhe o ambiente: Gestão (gerente + PIN, tranca em 10 min) ou Caixa (vendedora pelo
+//    código). Loja com um caixa só: o aparelho já é desse caixa; com mais, escolhe na 1ª vez.
 // useCaixa() continua servindo as telas do caixa (terminal = meu_terminal()).
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -36,7 +36,9 @@ export type EstadoLoja = {
   caixa?: { caixa_id: string; caixa_nome: string } | null
   travado: boolean
   gerentes: Pessoa[]
-  aparelhos?: { id: string; nome: string; ultimo_uso: string | null }[] // só quando não liberado (reconectar)
+  token?: string | null // só quando o aparelho acabou de ser registrado
+  caixas?: { id: string; nome: string }[]
+  horario?: { abre: string | null; fecha: string | null }
 }
 
 type Resultado = { ok: boolean; mensagem?: string }
@@ -49,7 +51,7 @@ type Contexto = {
   aviso: string
   entrarNaLoja: (usuario: string, senha: string) => Promise<void>
   sairDaLoja: (aviso?: string) => Promise<void>
-  liberar: (nome: string, gerenteId: string, pin: string, aparelhoId?: string) => Promise<Resultado>
+  escolherCaixa: (caixaId: string) => Promise<void>
   entrarGestao: (gerenteId: string, pin: string) => Promise<Resultado>
   entrarCaixa: () => Promise<void>
   sairAmbiente: () => Promise<void>
@@ -59,6 +61,14 @@ type Contexto = {
 
 const LojaContexto = createContext<Contexto | null>(null)
 const CHAVE_TOKEN = 'loja.aparelho'
+
+// Nome do aparelho que aparece na Gestão (o gerente pode renomear): "Android · Chrome".
+function descricaoAparelho() {
+  const ua = navigator.userAgent
+  const sistema = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Celular Android' : 'Tablet Android') : /Windows/.test(ua) ? 'PC Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Aparelho'
+  const navegador = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : ''
+  return navegador ? `${sistema} · ${navegador}` : sistema
+}
 
 // Chave do aparelho: guardada no localStorage e, de reserva, num cookie do próprio site (6e).
 // Se o navegador apagar uma das duas, a outra devolve. Também pede ao navegador para não
@@ -102,7 +112,13 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
       setTerminal(null)
       return
     }
-    const { data, error } = await supabaseLoja.rpc('loja_estado', { p_token: lerToken() ?? '' })
+    // aparelho novo: gera a chave aqui e guarda antes de perguntar (duas chamadas = mesmo aparelho)
+    let token = lerToken()
+    if (!token) {
+      token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
+      guardarToken(token)
+    }
+    const { data, error } = await supabaseLoja.rpc('loja_estado', { p_token: token, p_nome: descricaoAparelho() })
     if (error) {
       // sessão derrubada (senha da loja trocada, aparelho desligado) ou login que não é de loja
       await sairDaLoja(
@@ -113,6 +129,7 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
       return
     }
     const e = data as unknown as EstadoLoja
+    if (e.token) guardarToken(e.token)
     setEstado(e)
     usarClienteDaLoja(e.liberado && e.modo === 'gestao')
     if (e.liberado && e.modo === 'caixa') {
@@ -139,16 +156,11 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
     [recarregar],
   )
 
-  const liberar = useCallback(
-    async (nome: string, gerenteId: string, pin: string, aparelhoId?: string) => {
-      const { data, error } = await supabaseLoja.rpc('liberar_aparelho', { p_nome: nome, p_gerente_id: gerenteId, p_pin: pin, p_aparelho_id: aparelhoId })
+  const escolherCaixa = useCallback(
+    async (caixaId: string) => {
+      const { error } = await supabaseLoja.rpc('escolher_caixa', { p_caixa_id: caixaId })
       if (error) throw error
-      const r = data as { ok: boolean; mensagem?: string; token?: string }
-      if (r.ok && r.token) {
-        guardarToken(r.token)
-        await recarregar()
-      }
-      return r
+      await recarregar()
     },
     [recarregar],
   )
@@ -185,7 +197,7 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
 
   return (
     <LojaContexto.Provider
-      value={{ carregando, sessaoLoja, estado, terminal, aviso, entrarNaLoja, sairDaLoja, liberar, entrarGestao, entrarCaixa, sairAmbiente, manterGestao, recarregar }}
+      value={{ carregando, sessaoLoja, estado, terminal, aviso, entrarNaLoja, sairDaLoja, escolherCaixa, entrarGestao, entrarCaixa, sairAmbiente, manterGestao, recarregar }}
     >
       {children}
     </LojaContexto.Provider>

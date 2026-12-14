@@ -118,10 +118,11 @@ begin
         -- ---------------------------------------------------------------------
         perform set_config('request.jwt.claims', c_t, true);
         res := public.loja_estado(null);
-        r := r || case when not (res->>'liberado')::boolean and res->'gerentes'->0->>'nome' = 'Gerente A'
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T06 login da loja em aparelho novo: não liberado, lista o gerente';
+        -- 6f: aparelho novo entra sozinho (sem liberação); sem ambiente ainda não lê nada
+        r := r || case when (res->>'liberado')::boolean and res->>'token' is not null and res->'gerentes'->0->>'nome' = 'Gerente A'
+                       then E'\nok     ' else E'\nFALHOU ' end || 'T06 login da loja em aparelho novo: registrado sozinho, lista o gerente';
         select count(*) into n from public.estoque_consulta;
-        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T07 aparelho não liberado não lê nada';
+        r := r || case when n = 0 then E'\nok     ' else E'\nFALHOU ' end || 'T07 aparelho sem ambiente (Gestão/Caixa) não lê nada';
 
         res := public.liberar_aparelho('Caixa da frente', ue_g1, '000000');
         r := r || case when not (res->>'ok')::boolean then E'\nok     ' else E'\nFALHOU ' end || 'T08 PIN errado não libera o aparelho';
@@ -296,8 +297,13 @@ begin
         perform public.desligar_aparelho(apar);
         perform set_config('request.jwt.claims', c_t, true);
         select count(*) into n from public.estoque_consulta;
-        r := r || case when n = 0 and not (public.loja_estado(token)->>'liberado')::boolean
-                       then E'\nok     ' else E'\nFALHOU ' end || 'T29 aparelho desligado não lê mais nada';
+        begin
+            perform public.loja_estado(token);
+            r := r || E'\nFALHOU T29 aparelho desconectado não deveria continuar logado';
+        exception when others then
+            get stacked diagnostics v_hint = pg_exception_hint;
+            r := r || case when n = 0 and v_hint = 'sessao_invalida' then E'\nok     ' else E'\nFALHOU ' end || 'T29 aparelho desconectado sai do login da loja e não lê mais nada';
+        end;
 
         execute 'reset role';
         begin

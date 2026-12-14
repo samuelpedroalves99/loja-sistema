@@ -1,11 +1,13 @@
 // Gestão › Caixas e aparelhos (etapa 5b).
-// - Aparelhos liberados com o login da loja: renomear, desligar, ver último uso.
+// - Aparelhos conectados com o login da loja (registrados sozinhos desde a 6f): renomear,
+//   desconectar (derruba o login da loja nele), ver último uso.
+// - Horário do caixa: fora dele não entra código de vendedora nem abre venda.
 // - Caixas: criar e ligar aparelhos (o aparelho passa a mostrar a opção Caixa).
 //   Desde a 6c um caixa tem vários aparelhos (PC + celulares) na mesma gaveta.
 // - Registro de acessos: entradas e tentativas erradas (destacadas).
 // - Senha da loja: trocar com o PIN; desconecta todos os outros aparelhos.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { AlertTriangle, KeyRound, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Pencil, Plus, Power, ScanLine, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, Clock, KeyRound, Loader2, MonitorCheck, MonitorOff, MonitorSmartphone, Pencil, Plus, Power, ScanLine, ShieldCheck, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,10 +31,12 @@ type Acesso = { id: string; tipo: string; ok: boolean; detalhe: string | null; c
 const TIPOS: Record<string, string> = {
   conectou: 'Entrou com o login da loja',
   liberar_aparelho: 'Liberou aparelho',
+  novo_aparelho: 'Aparelho novo conectou',
+  trocar_codigo: 'Trocou código de vendedora',
   gestao: 'Entrou na Gestão',
   caixa: 'Entrou no Caixa',
   codigo_vendedor: 'Código de vendedora',
-  desligar_aparelho: 'Desligou aparelho',
+  desligar_aparelho: 'Desconectou aparelho',
   senha_loja: 'Trocou a senha da loja',
   sessao_trancada: 'Gestão trancou',
 }
@@ -62,18 +66,21 @@ export default function Caixas() {
   const [senha1, setSenha1] = useState('')
   const [senha2, setSenha2] = useState('')
   const [soErros, setSoErros] = useState(false)
+  const [abre, setAbre] = useState('')
+  const [fecha, setFecha] = useState('')
   const { confirmar, dialogo } = useConfirmar()
 
   const carregar = useCallback(async () => {
-    const [c, t, l, a, r, p] = await Promise.all([
+    const [c, t, l, a, r, p, h] = await Promise.all([
       supabase.from('caixa').select('id, nome, ativo, local_id').eq('empresa_id', empresaId).order('nome'),
       supabase.from('terminal').select('caixa_id, aparelho_id').eq('empresa_id', empresaId).eq('ativo', true),
       supabase.from('local').select('id, nome').eq('empresa_id', empresaId).eq('ativo', true).order('nome'),
       supabase.from('aparelho').select('id, nome, ativo, ultimo_uso, criado_em, desligado_em').eq('empresa_id', empresaId).order('ativo', { ascending: false }).order('nome'),
       supabase.from('acesso_registro').select('id, tipo, ok, detalhe, criado_em, aparelho_id, usuario_id').eq('empresa_id', empresaId).order('criado_em', { ascending: false }).limit(80),
       supabase.from('usuario_empresa').select('id, nome').eq('empresa_id', empresaId),
+      supabase.from('empresa').select('caixa_abre, caixa_fecha').eq('id', empresaId).single(),
     ])
-    const e = c.error ?? t.error ?? l.error ?? a.error ?? r.error ?? p.error
+    const e = c.error ?? t.error ?? l.error ?? a.error ?? r.error ?? p.error ?? h.error
     if (e) return setErro(mensagemErro(e))
     setCaixas(c.data as Caixa[])
     setTerminais(t.data as Terminal[])
@@ -82,6 +89,8 @@ export default function Caixas() {
     setAcessos(r.data as Acesso[])
     setPessoas(Object.fromEntries((p.data ?? []).map((x) => [x.id, x.nome])))
     if (l.data?.length) setLocalId((x) => x || l.data[0].id)
+    setAbre(h.data?.caixa_abre?.slice(0, 5) ?? '')
+    setFecha(h.data?.caixa_fecha?.slice(0, 5) ?? '')
   }, [empresaId])
 
   useEffect(() => {
@@ -123,7 +132,7 @@ export default function Caixas() {
   function soltarAparelho(cx: Caixa, aparelhoId: string) {
     confirmar(
       `Tirar "${nomeAparelho(aparelhoId)}" do ${cx.nome}?`,
-      <p>O aparelho continua liberado (Gestão), mas deixa de vender por este caixa. Se ele tinha uma venda em andamento, ela passa para o próximo aparelho do caixa que abrir a tela.</p>,
+      <p>O aparelho continua conectado (Gestão), mas deixa de vender por este caixa. Se ele tinha uma venda em andamento, ela passa para o próximo aparelho do caixa que abrir a tela.</p>,
       'Tirar aparelho',
       () =>
         executar(async () => {
@@ -134,11 +143,24 @@ export default function Caixas() {
     )
   }
 
+  function salvarHorario(semHorario: boolean) {
+    executar(async () => {
+      if (!semHorario && (!abre || !fecha)) throw new Error('Informe o horário de abrir e o de fechar.')
+      const { error } = await supabase.rpc('definir_horario_caixa', {
+        p_empresa_id: empresaId,
+        p_abre: (semHorario ? null : abre) as string, // nulo = sem horário (o gerador de tipos não marca como opcional)
+        p_fecha: (semHorario ? null : fecha) as string,
+      })
+      if (error) throw error
+      setAviso(semHorario ? 'Caixa sem trava de horário.' : `Caixa funciona das ${abre} às ${fecha}.`)
+    })
+  }
+
   function desligar(ap: Aparelho) {
     confirmar(
-      `Desligar o aparelho "${ap.nome}"?`,
-      <p>Ele sai na hora e só volta a usar o login da loja se um gerente liberar de novo com o PIN.</p>,
-      'Desligar',
+      `Desconectar "${ap.nome}"?`,
+      <p>Ele sai na hora e precisa entrar de novo com o usuário e a senha da loja. Se alguém de fora estiver usando, troque também a senha da loja.</p>,
+      'Desconectar',
       () =>
         executar(async () => {
           const { error } = await supabase.rpc('desligar_aparelho', { p_aparelho_id: ap.id })
@@ -184,7 +206,7 @@ export default function Caixas() {
   const listaAcessos = soErros ? acessos.filter((a) => !a.ok) : acessos
 
   return (
-    <Pagina titulo="Caixas e aparelhos" descricao="Só aparelhos liberados por um gerente usam o login da loja. Um caixa pode ter vários aparelhos (PC e celulares) vendendo na mesma gaveta.">
+    <Pagina titulo="Caixas e aparelhos" descricao="Qualquer aparelho entra com o usuário e a senha da loja; no caixa, só quem tem código de vendedora. Um caixa pode ter vários aparelhos (PC e celulares) vendendo na mesma gaveta.">
       {dialogo}
       {!senhaAberta && <Mensagem>{erro}</Mensagem>}
       <Mensagem tipo="ok">{aviso}</Mensagem>
@@ -202,20 +224,20 @@ export default function Caixas() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-semibold">Aparelhos liberados</h2>
-            <p className="text-sm text-muted-foreground">Para liberar um novo: entre com o login da loja nele e digite o PIN de gerente.</p>
+            <h2 className="font-semibold">Aparelhos conectados</h2>
+            <p className="text-sm text-muted-foreground">Aparecem sozinhos quando alguém entra com o login da loja. Não reconhece algum? Desconecte e troque a senha da loja.</p>
           </div>
           <Button variant="outline" size="sm" onClick={() => setSenhaAberta(true)}>
             <KeyRound /> Trocar senha da loja
           </Button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {aparelhos.length === 0 && (
+          {ativos.length === 0 && (
             <Card className="sm:col-span-2 xl:col-span-3">
-              <CardContent className="py-8 text-center text-sm text-muted-foreground">Nenhum aparelho liberado ainda.</CardContent>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">Nenhum aparelho conectado.</CardContent>
             </Card>
           )}
-          {aparelhos.map((ap) => {
+          {ativos.map((ap) => {
             const eEste = ap.id === esteAparelho
             const caixa = caixas.find((c) => terminais.some((t) => t.caixa_id === c.id && t.aparelho_id === ap.id))
             const Icone = !ap.ativo ? MonitorOff : eEste ? MonitorCheck : MonitorSmartphone
@@ -252,7 +274,7 @@ export default function Caixas() {
                       </Button>
                       {!eEste && (
                         <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={enviando} onClick={() => desligar(ap)}>
-                          <Power /> Desligar
+                          <Power /> Desconectar
                         </Button>
                       )}
                     </div>
@@ -262,6 +284,32 @@ export default function Caixas() {
             )
           })}
         </div>
+      </section>
+
+      {/* horário do caixa */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-semibold">Horário do caixa</h2>
+          <p className="text-sm text-muted-foreground">Fora do horário a vendedora não entra com o código nem abre venda. A Gestão funciona sempre.</p>
+        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-end gap-3 py-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="abre">Abre às</Label>
+              <Input id="abre" type="time" className="h-10 w-32" value={abre} onChange={(e) => setAbre(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fecha">Fecha às</Label>
+              <Input id="fecha" type="time" className="h-10 w-32" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+            </div>
+            <Button disabled={enviando} onClick={() => salvarHorario(false)}>
+              <Clock /> Salvar horário
+            </Button>
+            <Button variant="ghost" disabled={enviando} onClick={() => salvarHorario(true)}>
+              Sem horário
+            </Button>
+          </CardContent>
+        </Card>
       </section>
 
       {/* caixas */}
@@ -313,7 +361,7 @@ export default function Caixas() {
                       <Label className="text-xs text-muted-foreground">Adicionar aparelho que vende por este caixa</Label>
                       <Select value="" onValueChange={(v) => ligarAparelho(cx, v)} disabled={enviando || !cx.ativo || livres.length === 0}>
                         <SelectTrigger className="w-full">
-                          <SelectValue placeholder={ativos.length === 0 ? 'Nenhum aparelho liberado' : livres.length === 0 ? 'Todos os aparelhos já estão aqui' : 'Escolher aparelho'} />
+                          <SelectValue placeholder={ativos.length === 0 ? 'Nenhum aparelho conectado' : livres.length === 0 ? 'Todos os aparelhos já estão aqui' : 'Escolher aparelho'} />
                         </SelectTrigger>
                         <SelectContent>
                           {livres.map((a) => {
@@ -458,7 +506,7 @@ export default function Caixas() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Trocar a senha da loja</DialogTitle>
-            <DialogDescription>Todos os outros aparelhos saem na hora e precisam entrar com a senha nova (continuam liberados).</DialogDescription>
+            <DialogDescription>Todos os outros aparelhos saem na hora e precisam entrar com a senha nova .</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2">
