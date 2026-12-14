@@ -2,6 +2,8 @@
 // Caixa fechado → Abrir caixa: código de quem abre + troco (sem PIN).
 // Caixa aberto  → Nova venda (código da vendedora) / Troca / Vendas / Estoque / Fechar caixa.
 // Venda única (5d): se o caixa tem uma venda em andamento, a tela volta direto para ela.
+// 6e: a venda só nasce no banco na 1ª peça; vendas em aberto de outros aparelhos aparecem
+// aqui (e no histórico e antes de fechar) com "Entrar na venda".
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { History, Loader2, LockKeyhole, LogOut, PackageSearch, RefreshCcw, ShoppingBag, Store, UserRound, Wallet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -18,8 +20,9 @@ import Historico from './Historico'
 import Troca from './Troca'
 import Venda from './Venda'
 import { Aviso, Bloco, Janela } from './ui'
+import VendasEmAberto, { useVendasEmAberto, type VendaAberta } from './VendasEmAberto'
 
-type Modo = 'inicio' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin' | 'vender-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
+type Modo = 'inicio' | 'entrar-codigo' | 'fechar-pendentes' | 'abrir-codigo' | 'abrir-valor' | 'fechar-codigo' | 'fechar-valor' | 'fechar-pin' | 'vender-codigo' | 'venda' | 'estoque' | 'troca' | 'historico'
 
 export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void }) {
   const { terminal, recarregar } = useCaixa()
@@ -27,10 +30,13 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const [valorTexto, setValorTexto] = useState('')
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
-  const [venda, setVenda] = useState<{ id: string; vendedor: string } | null>(null)
+  const [venda, setVenda] = useState<{ id: string | null; vendedor: string } | null>(null)
+  const [entrarEm, setEntrarEm] = useState<VendaAberta | null>(null)
+  const [entrando, setEntrando] = useState(false)
   const [trocaCodigo, setTrocaCodigo] = useState<string | undefined>(undefined)
   const [procurando, setProcurando] = useState(true)
   const sessaoId = terminal?.sessao_id
+  const { lista: abertas, carregar: recarregarAbertas } = useVendasEmAberto(!!sessaoId && (modo === 'inicio' || modo === 'historico'))
 
   // Venda em andamento NESTE aparelho (6c: cada aparelho do caixa tem no máximo uma).
   const vendaEmAndamento = useCallback(async () => {
@@ -89,26 +95,50 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     await recarregar()
   }
 
-  async function novaVenda(nome: string) {
+  // Nova venda: só abre a tela. A venda nasce no banco quando a 1ª peça entra.
+  function novaVenda(nome: string) {
     setErro('')
+    setVenda({ id: null, vendedor: nome })
+    setModo('venda')
+  }
+
+  // Entrar numa venda em aberto (de outro aparelho do caixa): precisa de alguém identificado aqui.
+  function entrar(v: VendaAberta) {
+    setErro('')
+    setAviso('')
+    if (v.deste_aparelho) {
+      setVenda({ id: v.venda_id, vendedor: v.vendedor ?? '' })
+      setModo('venda')
+    } else if (!t.operador) {
+      setEntrarEm(v)
+      setModo('entrar-codigo')
+    } else void assumir(v)
+  }
+
+  async function assumir(v: VendaAberta) {
+    setEntrando(true)
     try {
-      const { data, error } = await supabaseCaixa.rpc('abrir_venda', { p_sessao_id: t.sessao_id! })
+      const { error } = await supabaseCaixa.rpc('assumir_venda', { p_venda_id: v.venda_id })
       if (error) throw error
-      setVenda({ id: data as string, vendedor: nome })
+      setVenda({ id: v.venda_id, vendedor: v.vendedor ?? '' })
       setModo('venda')
     } catch (err) {
-      // já existe uma venda em andamento: volta para ela
-      if (hintErro(err) === 'venda_em_andamento') {
-        const v = await vendaEmAndamento()
-        if (v) {
-          setVenda(v)
-          setModo('venda')
-          return
-        }
-      }
       setErro(mensagemErro(err))
       setModo('inicio')
+      void recarregarAbertas()
+    } finally {
+      setEntrando(false)
+      setEntrarEm(null)
     }
+  }
+
+  // Fechar caixa: antes, confere se sobrou venda em aberto em algum aparelho.
+  async function comecarFechamento() {
+    const l = await recarregarAbertas()
+    if (l.length) {
+      setErro('')
+      setModo('fechar-pendentes')
+    } else comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')
   }
 
   async function fechar(autorizacaoId: string) {
@@ -122,6 +152,10 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
       if (error) throw error
       setAviso(`Caixa fechado (sessão nº ${data}). Até amanhã!`)
     } catch (err) {
+      if (hintErro(err) === 'venda_em_andamento' && (await recarregarAbertas()).length) {
+        setModo('fechar-pendentes')
+        return
+      }
       setErro(mensagemErro(err))
     }
     setModo('inicio')
@@ -131,14 +165,16 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
   const voltarAoInicio = async () => {
     setVenda(null)
     setModo('inicio')
+    void recarregarAbertas()
     await recarregar()
   }
 
   if (modo === 'venda' && venda)
     return (
       <Venda
-        key={venda.id}
+        key={venda.id ?? 'nova'}
         vendaId={venda.id}
+        sessaoId={t.sessao_id!}
         vendedorNome={venda.vendedor}
         onSair={voltarAoInicio}
         onNovaVenda={() => {
@@ -162,6 +198,7 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
     return (
       <Historico
         onVoltar={() => setModo('inicio')}
+        topo={<VendasEmAberto lista={abertas} onEntrar={entrar} ocupado={entrando} />}
         onTrocar={(c) => {
           setTrocaCodigo(c)
           setModo('troca')
@@ -205,13 +242,15 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
         <Aviso tipo="ok">{aviso}</Aviso>
         {modo === 'inicio' && <Aviso>{erro}</Aviso>}
 
+        {aberto && <VendasEmAberto lista={abertas} onEntrar={entrar} ocupado={entrando} />}
+
         {aberto ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Bloco icone={ShoppingBag} titulo="Nova venda" texto="Código da vendedora e bipar as peças" destaque className="min-h-44 sm:col-span-2 lg:row-span-2 [&_p:first-child]:text-2xl" onClick={() => comecar('vender-codigo')} />
             <Bloco icone={RefreshCcw} titulo="Troca" texto="Gera crédito para a cliente" onClick={() => comecar('troca')} />
             <Bloco icone={History} titulo="Vendas" texto="Histórico e comprovantes" onClick={() => comecar('historico')} />
             <Bloco icone={PackageSearch} titulo="Estoque" texto="Preço e grade da peça" onClick={() => comecar('estoque')} />
-            <Bloco icone={LockKeyhole} titulo="Fechar caixa" texto="Precisa do PIN do gerente" onClick={() => comecar(t.operador ? 'fechar-valor' : 'fechar-codigo')} />
+            <Bloco icone={LockKeyhole} titulo="Fechar caixa" texto="Precisa do PIN do gerente" onClick={() => void comecarFechamento()} />
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -232,6 +271,24 @@ export default function TelaCaixa({ onAreaGerente }: { onAreaGerente: () => void
           }}
           onCancelar={() => setModo('inicio')}
         />
+      )}
+
+      {modo === 'entrar-codigo' && entrarEm && (
+        <IdentificarVendedor
+          titulo={`Quem vai continuar a venda ${entrarEm.codigo}?`}
+          onIdentificado={async () => {
+            await recarregar()
+            await assumir(entrarEm)
+          }}
+          onCancelar={() => setModo('inicio')}
+        />
+      )}
+
+      {modo === 'fechar-pendentes' && (
+        <Janela titulo="Antes de fechar o caixa" descricao="Estas vendas têm peça e não foram pagas. Entre em cada uma para pagar ou cancelar; depois feche o caixa." onFechar={() => setModo('inicio')} largura="sm:max-w-xl">
+          <VendasEmAberto lista={abertas} onEntrar={entrar} ocupado={entrando} className="border-0 bg-transparent p-0 [&>div:first-child]:hidden" />
+          <Aviso>{erro}</Aviso>
+        </Janela>
       )}
 
       {(modo === 'abrir-valor' || modo === 'fechar-valor') && (

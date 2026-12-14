@@ -9,6 +9,7 @@
 // - continuo = false: lê um código, chama onCodigo e fecha.
 // O som (bip) fica com quem chama, para soar igual no leitor USB e na câmera.
 import { useEffect, useRef, useState } from 'react'
+import { useVoltar } from '@/lib/voltar'
 import { CheckCircle2, Flashlight, FlashlightOff, Loader2, X, XCircle } from 'lucide-react'
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { desbloquearSom } from '@/lib/bip'
@@ -80,6 +81,7 @@ export default function LeitorCamera({
     callback.current = onCodigo
     fechar.current = onFechar
   })
+  useVoltar(onFechar) // voltar do celular fecha a câmera
 
   useEffect(() => {
     desbloquearSom()

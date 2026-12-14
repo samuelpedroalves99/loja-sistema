@@ -3043,13 +3043,27 @@ export type Database = {
         Returns: string
       }
       liberar_aparelho: {
-        Args: { p_gerente_id: string; p_nome: string; p_pin: string }
+        Args: { p_aparelho_id?: string; p_gerente_id: string; p_nome: string; p_pin: string }
         Returns: Json
       }
       loja_do_login: { Args: Record<PropertyKey, never>; Returns: string }
       loja_estado: { Args: { p_token: string }; Returns: Json }
       manter_gestao: { Args: Record<PropertyKey, never>; Returns: Json }
       meu_terminal: { Args: Record<PropertyKey, never>; Returns: Json }
+      assumir_venda: { Args: { p_venda_id: string }; Returns: undefined }
+      vendas_em_aberto: {
+        Args: never
+        Returns: {
+          aparelho: string
+          codigo: string
+          criado_em: string
+          deste_aparelho: boolean
+          pecas: number
+          total: number
+          venda_id: string
+          vendedor: string
+        }[]
+      }
       minha_venda_aberta: { Args: Record<PropertyKey, never>; Returns: Json }
       novo_codigo_vendedor: { Args: { p_empresa_id: string }; Returns: string }
       painel_gerente: {

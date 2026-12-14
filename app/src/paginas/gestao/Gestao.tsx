@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { useVoltar } from '@/lib/voltar'
 import { useSessao } from '@/lib/sessao'
 import Painel from './Painel'
 import Produtos from './Produtos'
@@ -69,6 +70,8 @@ export default function Gestao() {
   const { atual, sessao, vinculos, escolherEmpresa, sair, modoLoja } = useSessao()
   const [tela, setTela] = useState<TelaGestao>('painel')
   const [menuAberto, setMenuAberto] = useState(false)
+  // voltar do celular: fecha o menu; fora do Painel, volta para o Painel; no Painel, 2 toques saem
+  useVoltar(menuAberto ? () => setMenuAberto(false) : tela !== 'painel' ? () => setTela('painel') : null)
   if (!atual) return null
 
   const ir = (t: TelaGestao) => {

@@ -4,9 +4,11 @@ import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useVoltar } from '@/lib/voltar'
 
 // Janela por cima da tela (PIN, código, motivo, desconto...). Fechar = cancelar.
 export function Janela({ titulo, descricao, children, onFechar, largura = 'sm:max-w-md' }: { titulo: ReactNode; descricao?: ReactNode; children: ReactNode; onFechar: () => void; largura?: string }) {
+  useVoltar(onFechar) // voltar do celular fecha a janela
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
       <DialogContent
@@ -25,6 +27,7 @@ export function Janela({ titulo, descricao, children, onFechar, largura = 'sm:ma
 
 // Barra de cima de cada tela do caixa.
 export function Topo({ titulo, subtitulo, onVoltar, voltarTexto = 'Voltar', direita }: { titulo: ReactNode; subtitulo?: ReactNode; onVoltar?: () => void; voltarTexto?: string; direita?: ReactNode }) {
+  useVoltar(onVoltar) // voltar do celular = botão Voltar da tela
   return (
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b bg-card/95 px-4 py-3 backdrop-blur sm:px-6 print:hidden">
       {onVoltar && (

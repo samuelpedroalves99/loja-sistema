@@ -1,7 +1,7 @@
 // Histórico de vendas no caixa: achar a venda sem saber o número.
 // Filtros: dia, vendedora e uma busca livre (nº da venda, nome/telefone da
 // cliente ou código da peça). Tocar na venda abre o detalhe.
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronRight, Loader2, Receipt, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ const hoje = () => {
 export const STATUS_VENDA: Record<string, string> = { aberta: 'em andamento', finalizada: 'finalizada', cancelada: 'cancelada' }
 export const CANAL: Record<string, string> = { loja: 'Loja', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 
-export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void; onTrocar: (codigo: string) => void }) {
+export default function Historico({ onVoltar, onTrocar, topo }: { onVoltar: () => void; onTrocar: (codigo: string) => void; topo?: ReactNode }) {
   const { terminal } = useCaixa()
   const empresaId = terminal!.empresa_id
   const [dia, setDia] = useState(hoje())
@@ -148,6 +148,7 @@ export default function Historico({ onVoltar, onTrocar }: { onVoltar: () => void
     <div className="min-h-screen bg-background">
       <Topo titulo="Vendas" subtitulo={terminal!.empresa_nome} onVoltar={onVoltar} />
       <main className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
+        {topo}
         <form
           className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-[160px_200px_1fr_auto] sm:items-end"
           onSubmit={(e: FormEvent) => {

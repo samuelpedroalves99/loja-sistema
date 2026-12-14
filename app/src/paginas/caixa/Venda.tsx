@@ -7,6 +7,8 @@
 // do gerente e repete a operação com a autorização.
 // 6c: celular — câmera para bipar (várias peças seguidas), som de bip igual ao leitor
 // (certo/errado), layout para tela pequena com total e Pagar fixos embaixo.
+// 6e: venda sem peça não é venda — a venda só é criada no banco ao incluir a 1ª peça
+// (até lá vendaId = null). Se outro aparelho do caixa entrar nesta venda, avisa e volta.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { BadgePercent, Camera, CheckCircle2, CreditCard, Loader2, Minus, Plus, ScanBarcode, ShoppingBag, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +23,7 @@ import { reais } from '@/lib/formato'
 import { descreverSkus, type SkuInfo } from '@/lib/skus'
 import { hintErro, mensagemErro, supabaseCaixa } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import { useVoltar } from '@/lib/voltar'
 import Pagamento from './Pagamento'
 import { Aviso, Topo } from './ui'
 
@@ -65,8 +68,22 @@ const CANAIS = [
 // Celular/tablet: não abre o teclado sozinho (atrapalha a câmera e esconde a tela).
 const telaDeToque = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
-export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
-  vendaId: string
+const vendaVazia = (canal: string): VendaRow => ({
+  id: '',
+  numero: 0,
+  codigo: '',
+  canal,
+  status: 'aberta',
+  vendedor_id: '',
+  valor_bruto: 0,
+  desconto_itens: 0,
+  desconto_venda: 0,
+  total: 0,
+})
+
+export default function Venda({ vendaId, sessaoId, vendedorNome, onSair, onNovaVenda }: {
+  vendaId: string | null
+  sessaoId: string
   vendedorNome: string
   onSair: () => void
   onNovaVenda: () => void
@@ -82,6 +99,11 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   const [ocupado, setOcupado] = useState(false)
   const [painel, setPainel] = useState<Painel>({ tipo: 'nenhum' })
   const [camera, setCamera] = useState(false)
+  const [perdida, setPerdida] = useState(false) // outro aparelho entrou nesta venda
+  // id da venda no banco (null até a 1ª peça). O ref é lido pelas chamadas logo depois de criar.
+  const idRef = useRef<string | null>(vendaId)
+  const [id, setId] = useState<string | null>(vendaId)
+  const canalRef = useRef('loja')
   const campo = useRef<HTMLInputElement>(null)
   const [toque] = useState(telaDeToque)
   const focarCampo = () => {
@@ -89,6 +111,12 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   }
 
   const carregar = useCallback(async () => {
+    const vendaId = idRef.current
+    if (!vendaId) {
+      setVenda(vendaVazia(canalRef.current))
+      setItens([])
+      return { lista: [] as Item[], mapa: new Map<string, SkuInfo>() }
+    }
     const [v, i] = await Promise.all([
       supabaseCaixa
         .from('venda')
@@ -109,14 +137,50 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     setVenda(v.data as VendaRow)
     setItens(lista)
     return { lista, mapa }
-  }, [vendaId])
+  }, [])
 
   useEffect(() => {
     carregar().catch((e) => setErro(mensagemErro(e)))
-  }, [carregar])
+  }, [carregar, id])
+
+  // Outro aparelho do caixa entrou nesta venda: este aparelho para de mexer nela.
+  function perdeuAVenda(err: unknown) {
+    if (hintErro(err) !== 'venda_de_outro_aparelho') return false
+    setPainel({ tipo: 'nenhum' })
+    setCamera(false)
+    setPerdida(true)
+    return true
+  }
+
+  // Cria a venda no banco (na 1ª peça). Se o aparelho já tiver uma aberta, usa ela.
+  async function garantirVenda() {
+    if (idRef.current) return idRef.current
+    let novo: string
+    const { data, error } = await supabaseCaixa.rpc('abrir_venda', { p_sessao_id: sessaoId, p_canal: canalRef.current })
+    if (error) {
+      if (hintErro(error) !== 'venda_em_andamento') throw error
+      const { data: m } = await supabaseCaixa.rpc('minha_venda_aberta')
+      const aberta = m as { id: string } | null
+      if (!aberta) throw error
+      novo = aberta.id
+    } else novo = data as string
+    idRef.current = novo
+    setId(novo)
+    return novo
+  }
 
   const ativos = itens.filter((i) => i.status === 'ativo')
   const temPecas = ativos.length > 0
+
+  // Voltar do celular: com peça não sai (avisa); venda pronta volta ao início.
+  // (Sem peça, o botão Sair da barra de cima já responde ao voltar.)
+  useVoltar(
+    perdida || painel.tipo === 'pronta'
+      ? onSair
+      : temPecas && painel.tipo === 'nenhum' && !camera
+        ? () => setDica('Esta venda tem peças: para sair, pague ou cancele a venda.')
+        : null,
+  )
 
   // Esc: sem peça sai (descarta); com peça avisa que precisa pagar ou cancelar.
   useEffect(() => {
@@ -143,6 +207,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
       await carregar()
       voltarAoCampo()
     } catch (e) {
+      if (perdeuAVenda(e)) return
       setErro(mensagemErro(e))
       setPainel({ tipo: 'nenhum' })
       await carregar().catch(() => {})
@@ -157,12 +222,14 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
 
   // Sem peças: cancela a venda vazia (não precisa de PIN) e volta ao início.
   async function descartar() {
+    if (!idRef.current) return onSair() // nem chegou a virar venda
     setOcupado(true)
     try {
-      const { error } = await supabaseCaixa.rpc('cancelar_venda', { p_venda_id: vendaId, p_motivo: 'Venda sem peças (saiu da tela)' })
+      const { error } = await supabaseCaixa.rpc('cancelar_venda', { p_venda_id: idRef.current, p_motivo: 'Venda sem peças (saiu da tela)' })
       if (error) throw error
       onSair()
     } catch (e) {
+      if (perdeuAVenda(e)) return
       setErro(mensagemErro(e))
       setOcupado(false)
     }
@@ -170,6 +237,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
 
   // ---- incluir item -------------------------------------------------------
   async function incluir(cod: string, quantidade: number, autSemSaldo?: string) {
+    const vendaId = await garantirVenda()
     const { error } = await supabaseCaixa.rpc('incluir_item', {
       p_venda_id: vendaId,
       p_codigo: cod,
@@ -196,6 +264,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
       return { ok: true, mensagem: s ? `${quantidade > 1 ? `${quantidade} × ` : ''}${s.descricao} · ${s.cor} · ${s.tamanho}` : 'Peça incluída' }
     } catch (err) {
       bipErro()
+      if (perdeuAVenda(err)) return null
       if (hintErro(err) === 'sem_saldo') {
         setCamera(false)
         const msg = mensagemErro(err)
@@ -239,7 +308,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
     const chamar = async (aut?: string) => {
       const { error } = item
         ? await supabaseCaixa.rpc('aplicar_desconto_item', { p_item_id: item.id, p_modo: modo, p_valor: valor, p_autorizacao_id: aut })
-        : await supabaseCaixa.rpc('aplicar_desconto_venda', { p_venda_id: vendaId, p_modo: modo, p_valor: valor, p_autorizacao_id: aut })
+        : await supabaseCaixa.rpc('aplicar_desconto_venda', { p_venda_id: idRef.current!, p_modo: modo, p_valor: valor, p_autorizacao_id: aut })
       if (error) throw error
     }
     setErro('')
@@ -250,9 +319,10 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
         voltarAoCampo()
       })
       .catch((err) => {
+        if (perdeuAVenda(err)) return
         if (hintErro(err) === 'desconto_acima_limite') {
           const quanto = modo === 'percentual' ? `${valor}%` : reais(valor)
-          pedirPin('desconto_acima_limite', 'Desconto acima do limite', `Desconto de ${quanto} ${item ? 'no item' : 'na venda'} ${venda?.codigo}`, chamar)
+          pedirPin('desconto_acima_limite', 'Desconto acima do limite', `Desconto de ${quanto} ${item ? 'no item' : 'na venda'} ${venda?.codigo ?? ''}`, chamar)
         } else {
           setErro(mensagemErro(err))
           setPainel({ tipo: 'nenhum' })
@@ -273,7 +343,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
 
   function cancelarVenda() {
     const chamar = (motivo: string, aut?: string) => async () => {
-      const { error } = await supabaseCaixa.rpc('cancelar_venda', { p_venda_id: vendaId, p_motivo: motivo, p_autorizacao_id: aut })
+      const { error } = await supabaseCaixa.rpc('cancelar_venda', { p_venda_id: idRef.current!, p_motivo: motivo, p_autorizacao_id: aut })
       if (error) throw error
       onSair()
     }
@@ -289,11 +359,29 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   }
 
   async function mudarCanal(canal: string) {
+    canalRef.current = canal
+    if (!idRef.current) {
+      setVenda((v) => (v ? { ...v, canal } : v)) // ainda não é venda: guarda para quando for
+      return
+    }
     await executar(async () => {
-      const { error } = await supabaseCaixa.rpc('alterar_venda', { p_venda_id: vendaId, p_canal: canal, p_cliente_id: null as unknown as string })
+      const { error } = await supabaseCaixa.rpc('alterar_venda', { p_venda_id: idRef.current!, p_canal: canal, p_cliente_id: null as unknown as string })
       if (error) throw error
     })
   }
+
+  if (perdida)
+    return (
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <div className="w-full max-w-md space-y-5 rounded-3xl border bg-card p-8 text-center shadow-sm">
+          <p className="text-lg font-semibold">Esta venda foi assumida por outro aparelho</p>
+          <p className="text-sm text-muted-foreground">Outro aparelho do caixa entrou na venda {venda?.codigo} para terminar. Daqui não dá mais para mexer nela.</p>
+          <Button className="h-12 w-full text-base" autoFocus onClick={onSair}>
+            Voltar ao início
+          </Button>
+        </div>
+      </main>
+    )
 
   if (!venda || !terminal)
     return (
@@ -336,7 +424,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   if (painel.tipo === 'pagar') {
     return (
       <Pagamento
-        vendaId={vendaId}
+        vendaId={id!}
         codigo={venda.codigo}
         total={Number(venda.total)}
         empresaId={terminal.empresa_id}
@@ -370,7 +458,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
   return (
     <div className="flex min-h-dvh flex-col bg-background pb-28 lg:pb-0">
       <Topo
-        titulo={`Venda ${venda.codigo}`}
+        titulo={venda.codigo ? `Venda ${venda.codigo}` : 'Nova venda'}
         subtitulo={`${vendedorNome} · ${terminal.caixa_nome}`}
         onVoltar={temPecas ? undefined : descartar}
         voltarTexto="Sair"
@@ -540,7 +628,7 @@ export default function Venda({ vendaId, vendedorNome, onSair, onNovaVenda }: {
         </Button>
       </div>
 
-      {camera && <LeitorCamera titulo={`Venda ${venda.codigo}`} continuo onCodigo={lerDaCamera} onFechar={() => setCamera(false)} />}
+      {camera && <LeitorCamera titulo={venda.codigo ? `Venda ${venda.codigo}` : 'Nova venda'} continuo onCodigo={lerDaCamera} onFechar={() => setCamera(false)} />}
 
       {painel.tipo === 'desconto-item' && (
         <Desconto titulo={`Desconto no item ${painel.item.sequencia}`} base={Number(painel.item.valor_bruto)} onAplicar={(m, v) => aplicarDesconto(painel.item, m, v)} onCancelar={voltarAoCampo} />

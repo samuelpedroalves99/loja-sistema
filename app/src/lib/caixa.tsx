@@ -36,6 +36,7 @@ export type EstadoLoja = {
   caixa?: { caixa_id: string; caixa_nome: string } | null
   travado: boolean
   gerentes: Pessoa[]
+  aparelhos?: { id: string; nome: string; ultimo_uso: string | null }[] // só quando não liberado (reconectar)
 }
 
 type Resultado = { ok: boolean; mensagem?: string }
@@ -48,7 +49,7 @@ type Contexto = {
   aviso: string
   entrarNaLoja: (usuario: string, senha: string) => Promise<void>
   sairDaLoja: (aviso?: string) => Promise<void>
-  liberar: (nome: string, gerenteId: string, pin: string) => Promise<Resultado>
+  liberar: (nome: string, gerenteId: string, pin: string, aparelhoId?: string) => Promise<Resultado>
   entrarGestao: (gerenteId: string, pin: string) => Promise<Resultado>
   entrarCaixa: () => Promise<void>
   sairAmbiente: () => Promise<void>
@@ -58,6 +59,23 @@ type Contexto = {
 
 const LojaContexto = createContext<Contexto | null>(null)
 const CHAVE_TOKEN = 'loja.aparelho'
+
+// Chave do aparelho: guardada no localStorage e, de reserva, num cookie do próprio site (6e).
+// Se o navegador apagar uma das duas, a outra devolve. Também pede ao navegador para não
+// apagar os dados do Bip quando o celular estiver sem espaço.
+function lerToken() {
+  const local = localStorage.getItem(CHAVE_TOKEN)
+  const cookie = document.cookie.match(/(?:^|; )bip_aparelho=([0-9a-f]+)/)?.[1] ?? null
+  const token = local ?? cookie
+  if (token && (!local || !cookie)) guardarToken(token)
+  return token
+}
+function guardarToken(token: string) {
+  localStorage.setItem(CHAVE_TOKEN, token)
+  const seguro = location.protocol === 'https:' ? '; secure' : ''
+  document.cookie = `bip_aparelho=${token}; max-age=${400 * 24 * 3600}; path=/; samesite=strict${seguro}`
+  void navigator.storage?.persist?.().catch(() => false)
+}
 
 export function CaixaProvider({ children }: { children: ReactNode }) {
   const [sessaoLoja, setSessaoLoja] = useState<Session | null>(null)
@@ -84,7 +102,7 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
       setTerminal(null)
       return
     }
-    const { data, error } = await supabaseLoja.rpc('loja_estado', { p_token: localStorage.getItem(CHAVE_TOKEN) ?? '' })
+    const { data, error } = await supabaseLoja.rpc('loja_estado', { p_token: lerToken() ?? '' })
     if (error) {
       // sessão derrubada (senha da loja trocada, aparelho desligado) ou login que não é de loja
       await sairDaLoja(
@@ -122,12 +140,12 @@ export function CaixaProvider({ children }: { children: ReactNode }) {
   )
 
   const liberar = useCallback(
-    async (nome: string, gerenteId: string, pin: string) => {
-      const { data, error } = await supabaseLoja.rpc('liberar_aparelho', { p_nome: nome, p_gerente_id: gerenteId, p_pin: pin })
+    async (nome: string, gerenteId: string, pin: string, aparelhoId?: string) => {
+      const { data, error } = await supabaseLoja.rpc('liberar_aparelho', { p_nome: nome, p_gerente_id: gerenteId, p_pin: pin, p_aparelho_id: aparelhoId })
       if (error) throw error
       const r = data as { ok: boolean; mensagem?: string; token?: string }
       if (r.ok && r.token) {
-        localStorage.setItem(CHAVE_TOKEN, r.token)
+        guardarToken(r.token)
         await recarregar()
       }
       return r
